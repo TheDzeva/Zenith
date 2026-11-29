@@ -16,6 +16,7 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -334,35 +335,71 @@ fun ActiveShieldCard(
                     contentAlignment = Alignment.Center
                 ) {
                     val iconShape = appIconShape(isWebsite)
-                    SubcomposeAsyncImage(
-                        model = ImageRequest.Builder(LocalContext.current)
-                            .data("app-icon://${shield.packageName}")
-                            .crossfade(true)
-                            .build(),
-                        contentDescription = null,
-                        modifier = Modifier.size(40.dp).then(
-                            if (isWebsite) Modifier.background(
-                                MaterialTheme.colorScheme.surfaceVariant,
-                                iconShape
-                            ) else Modifier
-                        ).clip(iconShape),
-                        contentScale = ContentScale.Crop,
-                        colorFilter = colorFilter,
-                        alpha = iconAlpha,
-                        error = {
-                            Box(
-                                modifier = Modifier.fillMaxSize().clip(iconShape)
-                                    .background(MaterialTheme.colorScheme.surfaceVariant),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = if (isWebsite) Icons.Outlined.Language else Icons.Outlined.Android,
+                    if (shield.effectivePackageNames.size <= 1) {
+                        SubcomposeAsyncImage(
+                            model = ImageRequest.Builder(LocalContext.current)
+                                .data("app-icon://${shield.packageName}")
+                                .crossfade(true)
+                                .build(),
+                            contentDescription = null,
+                            modifier = Modifier.size(40.dp).then(
+                                if (isWebsite) Modifier.background(
+                                    MaterialTheme.colorScheme.surfaceVariant,
+                                    iconShape
+                                ) else Modifier
+                            ).clip(iconShape),
+                            contentScale = ContentScale.Crop,
+                            colorFilter = colorFilter,
+                            alpha = iconAlpha,
+                            error = {
+                                Box(
+                                    modifier = Modifier.fillMaxSize().clip(iconShape)
+                                        .background(MaterialTheme.colorScheme.surfaceVariant),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = if (isWebsite) Icons.Outlined.Language else Icons.Outlined.Android,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = iconAlpha)
+                                    )
+                                }
+                            }
+                        )
+                    } else {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy((-10).dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            shield.effectivePackageNames.take(2).forEach { pkg ->
+                                val web = pkg.startsWith("zenith-web:")
+                                SubcomposeAsyncImage(
+                                    model = ImageRequest.Builder(LocalContext.current)
+                                        .data("app-icon://$pkg")
+                                        .crossfade(true)
+                                        .build(),
                                     contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = iconAlpha)
+                                    modifier = Modifier.size(32.dp).border(1.5.dp, cardColor, iconShape).clip(iconShape),
+                                    contentScale = ContentScale.Crop,
+                                    colorFilter = colorFilter,
+                                    alpha = iconAlpha,
+                                    error = {
+                                        Box(
+                                            modifier = Modifier.fillMaxSize().clip(iconShape)
+                                                .background(MaterialTheme.colorScheme.surfaceVariant),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(
+                                                imageVector = if (web) Icons.Outlined.Language else Icons.Outlined.Android,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = iconAlpha),
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
+                                    }
                                 )
                             }
                         }
-                    )
+                    }
 
                     androidx.compose.animation.AnimatedVisibility(
                         visible = shield.currentStreak > 0,

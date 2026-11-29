@@ -162,4 +162,15 @@ object SharedMonitoringState {
         targetedPackages = (shieldPkgs + schedulePkgs) - privatePackages
         restrictedPackages = (targetedPackages + BLOCKABLE_SYSTEM_APPS) - privatePackages
     }
+
+    fun updateShieldsCache(shields: Iterable<ShieldEntity>) {
+        val cacheMap = mutableMapOf<String, ShieldEntity>()
+        for (shield in shields) {
+            for (pkg in shield.effectivePackageNames) {
+                cacheMap[pkg] = shield
+            }
+        }
+        allShieldsCache = cacheMap
+        updateRestrictedPackages()
+    }
 }

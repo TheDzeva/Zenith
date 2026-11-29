@@ -330,7 +330,7 @@ class AppUsageMonitorService : Service() {
                         shieldRepository.allShields.first()
                     }
                     if (shields != null) {
-                        SharedMonitoringState.allShieldsCache = shields.associateBy { it.packageName }
+                        SharedMonitoringState.updateShieldsCache(shields)
                         refreshPeriodUsageCache()
                     }
 
@@ -872,7 +872,7 @@ class AppUsageMonitorService : Service() {
         serviceScope.launch {
             shieldRepository.isShieldsLoaded.first { it }
             shieldRepository.allShields.collect { shields ->
-                SharedMonitoringState.allShieldsCache = shields.associateBy { it.packageName }
+                SharedMonitoringState.updateShieldsCache(shields)
                 lastForegroundApp?.let { currentPkg ->
                     currentShieldCache = SharedMonitoringState.allShieldsCache[currentPkg]
                 }
@@ -1703,12 +1703,18 @@ class AppUsageMonitorService : Service() {
         val currentTime = System.currentTimeMillis()
         val sessionElapsed = (currentTime - sessionStartTime).coerceAtLeast(0L)
 
-        cachedTotalUsage = baseUsageAtSessionStart + sessionElapsed
         val shield = currentShieldCache
-        if (shield != null && shield.limitPeriod == LimitPeriod.WEEKLY) {
-            periodUsageCache[packageName] = cachedTotalUsage
+        if (shield != null) {
+            cachedTotalUsage = getTotalUsageForShield(shield)
+            val detailedUsage = com.etrisad.zenith.util.ScreenUsageHelper.fetchDetailedUsageToday(usageStatsManager, dayStartHour = SharedMonitoringState.cachedDayStartHour, dayStartMinute = SharedMonitoringState.cachedDayStartMinute)
+            cachedTotalGlobalUsage = getFilteredGlobalUsage(detailedUsage.appUsageMap)
+            if (shield.limitPeriod == LimitPeriod.WEEKLY) {
+                periodUsageCache[packageName] = cachedTotalUsage
+            }
+        } else {
+            cachedTotalUsage = baseUsageAtSessionStart + sessionElapsed
+            cachedTotalGlobalUsage = baseGlobalUsageAtSessionStart + sessionElapsed
         }
-        cachedTotalGlobalUsage = baseGlobalUsageAtSessionStart + sessionElapsed
 
         val currentShield = shield ?: return
         val cfg = SharedMonitoringState.performanceConfig
@@ -2263,6 +2269,21 @@ class AppUsageMonitorService : Service() {
             } catch (_: Exception) { }
         }
         return cached ?: 0L
+    }
+
+    private fun getTotalUsageForShield(shield: ShieldEntity): Long {
+        val startOfDay = SharedMonitoringState.getStartOfDay()
+        val now = System.currentTimeMillis()
+        val timeSinceMidnight = (now - startOfDay).coerceAtLeast(0L)
+        val detailedUsage = com.etrisad.zenith.util.ScreenUsageHelper.fetchDetailedUsageToday(usageStatsManager, dayStartHour = SharedMonitoringState.cachedDayStartHour, dayStartMinute = SharedMonitoringState.cachedDayStartMinute)
+        return shield.effectivePackageNames.sumOf { pkg ->
+            if (WebsiteRepository.isWebsitePackageName(pkg)) {
+                val domain = WebsiteRepository.extractDomainFromPackageName(pkg)
+                getWebsiteUsageToday(domain)
+            } else {
+                (detailedUsage.appUsageMap[pkg] ?: (SharedMonitoringState.dailyUsageCache[pkg] ?: 0L)).coerceAtMost(timeSinceMidnight)
+            }
+        }
     }
 
     private fun getTotalUsageToday(packageName: String): Long {

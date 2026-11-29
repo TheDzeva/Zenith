@@ -1314,7 +1314,7 @@ private fun SnapshotShieldSheets(focusViewModel: FocusViewModel) {
                         isRemindersEnabled = reminders,
                         isStrictModeEnabled = false,
                         isAutoQuitEnabled = false,
-                        maxUsesPerPeriod = 5,
+                        maxUsesPerPeriod = 100,
                         refreshPeriodMinutes = 60,
                         goalReminderPeriodMinutes = goalReminder,
                         isDelayAppEnabled = false,

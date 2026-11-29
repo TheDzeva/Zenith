@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.sp
 import coil.compose.SubcomposeAsyncImage
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import com.etrisad.zenith.data.local.entity.LimitPeriod
@@ -51,6 +52,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun ShieldSettingsBottomSheet(
     appInfo: AppInfo,
+    selectedApps: List<AppInfo> = emptyList(),
     usageToday: Long,
     existingShield: ShieldEntity?,
     onDismiss: () -> Unit,
@@ -58,6 +60,13 @@ fun ShieldSettingsBottomSheet(
 ) {
     val configuration = LocalConfiguration.current
     val context = LocalContext.current
+
+    val appsToUse = remember(selectedApps, appInfo, existingShield) {
+        if (selectedApps.isNotEmpty()) selectedApps
+        else if (appInfo.packageName.isNotEmpty()) listOf(appInfo)
+        else existingShield?.effectivePackageNames?.map { AppInfo(it, it) } ?: emptyList()
+    }
+    val primaryApp = appsToUse.firstOrNull() ?: appInfo
 
     val scope = rememberCoroutineScope()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -79,7 +88,7 @@ fun ShieldSettingsBottomSheet(
     var endOverlayEnabled by remember { mutableStateOf(existingShield?.isEndOverlayEnabled ?: true) }
     var pausePointEnabled by remember { mutableStateOf(existingShield?.isPausePointEnabled ?: true) }
     var isDelayAppEnabled by remember { mutableStateOf(existingShield?.isDelayAppEnabled ?: false) }
-    var maxUses by remember { mutableStateOf(existingShield?.maxUsesPerPeriod?.toString() ?: "5") }
+    var maxUses by remember { mutableStateOf(existingShield?.maxUsesPerPeriod?.toString() ?: "100") }
     var refreshPeriodMinutes by remember { mutableIntStateOf(existingShield?.refreshPeriodMinutes ?: 60) }
     var selectedPeriod by remember { mutableStateOf(existingShield?.limitPeriod ?: LimitPeriod.DAILY) }
     var activeDays by remember { mutableStateOf(existingShield?.activeDays ?: setOf(1, 2, 3, 4, 5, 6, 7)) }
@@ -124,42 +133,80 @@ fun ShieldSettingsBottomSheet(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        val isWebsite = appInfo.packageName.startsWith("zenith-web:")
+                        val isWebsite = primaryApp.packageName.startsWith("zenith-web:")
                         val settingsIconShape = appIconShape(isWebsite)
-                        SubcomposeAsyncImage(
-                            model = "app-icon://${appInfo.packageName}",
-                            contentDescription = null,
-                            modifier = Modifier
-                                .size(72.dp)
-                                .then(
-                                    if (isWebsite) Modifier.background(
-                                        MaterialTheme.colorScheme.surfaceVariant,
-                                        settingsIconShape
-                                    ) else Modifier
-                                )
-                                .clip(settingsIconShape),
-                            contentScale = ContentScale.Crop,
-                            error = {
-                                Box(
-                                    modifier = Modifier
-                                        .size(72.dp)
-                                        .clip(settingsIconShape)
-                                        .background(MaterialTheme.colorScheme.surfaceVariant),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        if (isWebsite) Icons.Outlined.Language else Icons.Outlined.Android,
+
+                        if (appsToUse.size <= 1) {
+                            SubcomposeAsyncImage(
+                                model = "app-icon://${primaryApp.packageName}",
+                                contentDescription = null,
+                                modifier = Modifier
+                                    .size(72.dp)
+                                    .then(
+                                        if (isWebsite) Modifier.background(
+                                            MaterialTheme.colorScheme.surfaceVariant,
+                                            settingsIconShape
+                                        ) else Modifier
+                                    )
+                                    .clip(settingsIconShape),
+                                contentScale = ContentScale.Crop,
+                                error = {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(72.dp)
+                                            .clip(settingsIconShape)
+                                            .background(MaterialTheme.colorScheme.surfaceVariant),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            if (isWebsite) Icons.Outlined.Language else Icons.Outlined.Android,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(36.dp)
+                                        )
+                                    }
+                                }
+                            )
+                        } else {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy((-12).dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                appsToUse.take(4).forEach { app ->
+                                    val web = app.packageName.startsWith("zenith-web:")
+                                    SubcomposeAsyncImage(
+                                        model = "app-icon://${app.packageName}",
                                         contentDescription = null,
-                                        modifier = Modifier.size(36.dp)
+                                        modifier = Modifier
+                                            .size(56.dp)
+                                            .border(2.dp, MaterialTheme.colorScheme.surface, settingsIconShape)
+                                            .clip(settingsIconShape),
+                                        contentScale = ContentScale.Crop,
+                                        error = {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(56.dp)
+                                                    .border(2.dp, MaterialTheme.colorScheme.surface, settingsIconShape)
+                                                    .clip(settingsIconShape)
+                                                    .background(MaterialTheme.colorScheme.surfaceVariant),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Icon(
+                                                    if (web) Icons.Outlined.Language else Icons.Outlined.Android,
+                                                    contentDescription = null,
+                                                    modifier = Modifier.size(24.dp)
+                                                )
+                                            }
+                                        }
                                     )
                                 }
                             }
-                        )
+                        }
                         Spacer(modifier = Modifier.height(12.dp))
                         Text(
-                            text = appInfo.appName,
+                            text = if (appsToUse.size == 1) appsToUse.first().appName else appsToUse.joinToString(", ") { it.appName },
                             style = MaterialTheme.typography.headlineSmall,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Bold,
+                            textAlign = TextAlign.Center
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
@@ -618,7 +665,7 @@ fun ShieldSettingsBottomSheet(
             }
 
             val currentLimit = (hourText.toIntOrNull() ?: 0) * 60 + (minuteText.toIntOrNull() ?: 0)
-            val currentMaxUses = maxUses.toIntOrNull() ?: 5
+            val currentMaxUses = maxUses.toIntOrNull() ?: 100
             val currentMaxEmergency = maxEmergencyUses.toIntOrNull() ?: 3
 
             val canSave = remember(
@@ -742,13 +789,13 @@ fun ShieldSettingsBottomSheet(
                             sheetState.hide()
                             onSave(
                                 currentLimit,
-                                currentMaxEmergency,
+                                maxEmergencyUses.toIntOrNull() ?: 3,
                                 remindersEnabled,
                                 strictModeEnabled,
                                 pausePointEnabled,
                                 endOverlayEnabled,
                                 autoQuitEnabled,
-                                currentMaxUses,
+                                maxUses.toIntOrNull() ?: 100,
                                 refreshPeriodMinutes,
                                 isDelayAppEnabled,
                                 selectedPeriod,

@@ -551,21 +551,20 @@ class HomeViewModel(
                     try {
                         val usm = this@HomeViewModel.context.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
                         val accurateUsageMap = ScreenUsageHelper.fetchAppUsageTodayTillNow(usm, dayStartHour = dayStartHour, dayStartMinute = dayStartMinute)
+                        val todayDate = SimpleDateFormat("yyyy-MM-dd", java.util.Locale.getDefault()).format(java.util.Date())
                         shields.map { shield ->
-                            val usage = if (com.etrisad.zenith.data.website.WebsiteRepository.isWebsitePackageName(shield.packageName)) {
-                                val domain = com.etrisad.zenith.data.website.WebsiteRepository.extractDomainFromPackageName(shield.packageName)
-                                val todayDate = SimpleDateFormat("yyyy-MM-dd", java.util.Locale.getDefault()).format(java.util.Date())
-                                shieldRepository.getWebsiteUsage(todayDate, domain)?.usageTimeMillis ?: 0L
-                            } else {
-                                accurateUsageMap[shield.packageName] ?: 0L
+                            val usage = shield.effectivePackageNames.sumOf { pkg ->
+                                if (com.etrisad.zenith.data.website.WebsiteRepository.isWebsitePackageName(pkg)) {
+                                    val domain = com.etrisad.zenith.data.website.WebsiteRepository.extractDomainFromPackageName(pkg)
+                                    shieldRepository.getWebsiteUsage(todayDate, domain)?.usageTimeMillis ?: 0L
+                                } else {
+                                    val live = accurateUsageMap[pkg] ?: 0L
+                                    val db = shieldRepository.getUsageByDateAndPackage(todayDate, pkg)?.usageTimeMillis ?: 0L
+                                    maxOf(live, db)
+                                }
                             }
                             val limitMillis = shield.timeLimitMinutes * 60 * 1000L
-                            val liveRemaining = (limitMillis - usage).coerceAtLeast(0L)
-                            val finalRemaining = if (shield.remainingTimeMillis > 0 && liveRemaining > shield.remainingTimeMillis) {
-                                shield.remainingTimeMillis
-                            } else {
-                                liveRemaining
-                            }
+                            val finalRemaining = (limitMillis - usage).coerceAtLeast(0L)
                             shield.copy(remainingTimeMillis = finalRemaining)
                         }
                     } catch (e: Exception) {
@@ -1090,22 +1089,24 @@ class HomeViewModel(
         val storedOtherUsage = selectedDayHistory.find { it.packageName == "OTHER_TOTAL" }?.usageTimeMillis
 
         val liveShields = allShields.map { shield ->
-            val usage = if (com.etrisad.zenith.data.website.WebsiteRepository.isWebsitePackageName(shield.packageName)) {
-                val domain = com.etrisad.zenith.data.website.WebsiteRepository.extractDomainFromPackageName(shield.packageName)
-                val todayDate = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.getDefault()).format(java.util.Date())
-                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                    shieldRepository.getWebsiteUsage(todayDate, domain)?.usageTimeMillis ?: 0L
+            val usage = shield.effectivePackageNames.sumOf { pkg ->
+                if (com.etrisad.zenith.data.website.WebsiteRepository.isWebsitePackageName(pkg)) {
+                    val domain = com.etrisad.zenith.data.website.WebsiteRepository.extractDomainFromPackageName(pkg)
+                    val todayDate = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.getDefault()).format(java.util.Date())
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        shieldRepository.getWebsiteUsage(todayDate, domain)?.usageTimeMillis ?: 0L
+                    }
+                } else {
+                    val live = filteredTodayUsage[pkg] ?: 0L
+                    val todayDate = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.getDefault()).format(java.util.Date())
+                    val db = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        shieldRepository.getUsageByDateAndPackage(todayDate, pkg)?.usageTimeMillis ?: 0L
+                    }
+                    maxOf(live, db)
                 }
-            } else {
-                filteredTodayUsage[shield.packageName] ?: 0L
             }
             val limitMillis = shield.timeLimitMinutes * 60 * 1000L
-            val liveRemaining = (limitMillis - usage).coerceAtLeast(0L)
-            val finalRemaining = if (shield.remainingTimeMillis > 0 && liveRemaining > shield.remainingTimeMillis) {
-                shield.remainingTimeMillis
-            } else {
-                liveRemaining
-            }
+            val finalRemaining = (limitMillis - usage).coerceAtLeast(0L)
             shield.copy(remainingTimeMillis = finalRemaining)
         }
         DbLogBuffer.d("ZenithDB", "REFRESH[$refreshId]: STEP_SHIELDS_DONE shieldsSize=${liveShields.size}")
@@ -1122,8 +1123,8 @@ class HomeViewModel(
         }
 
         val (finalShieldUsage, finalGoalUsage, finalOtherUsage) = if (isSelectedToday || (storedShieldUsage == null && storedGoalUsage == null)) {
-            val shieldPkgs = liveShields.asSequence().filter { it.type == FocusType.SHIELD }.map { it.packageName }.toSet()
-            val goalPkgs = liveShields.asSequence().filter { it.type == FocusType.GOAL }.map { it.packageName }.toSet()
+            val shieldPkgs = liveShields.asSequence().filter { it.type == FocusType.SHIELD }.flatMap { it.effectivePackageNames }.toSet()
+            val goalPkgs = liveShields.asSequence().filter { it.type == FocusType.GOAL }.flatMap { it.effectivePackageNames }.toSet()
 
             var s = 0L
             var g = 0L

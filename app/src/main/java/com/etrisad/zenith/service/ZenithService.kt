@@ -138,7 +138,7 @@ class ZenithService : AccessibilityService() {
                 SharedMonitoringState.bedtimeWhitelistedPackages = prefs.bedtimeWhitelistedPackages
 
                 shieldRepository.isShieldsLoaded.first { it }
-                SharedMonitoringState.allShieldsCache = shieldRepository.allShields.first().associateBy { it.packageName }
+                SharedMonitoringState.updateShieldsCache(shieldRepository.allShields.first())
 
                 val schedules = shieldRepository.allSchedules.first()
                 SharedMonitoringState.activeSchedules = schedules.filter { it.isActive }
@@ -247,7 +247,7 @@ class ZenithService : AccessibilityService() {
         serviceScope.launch {
             shieldRepository.isShieldsLoaded.first { it }
             shieldRepository.allShields.collect { shields ->
-                SharedMonitoringState.allShieldsCache = shields.associateBy { it.packageName }
+                SharedMonitoringState.updateShieldsCache(shields)
                 lastForegroundApp?.let { currentPkg ->
                     currentShieldCache = SharedMonitoringState.allShieldsCache[currentPkg]
                 }

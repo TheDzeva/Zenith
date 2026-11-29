@@ -39,6 +39,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun MultiAppPickerBottomSheet(
     uiState: FocusUiState,
+    selectedPackages: Set<String>? = null,
     onDismiss: () -> Unit,
     onAppToggled: (String) -> Unit,
     onConfirm: () -> Unit,
@@ -56,7 +57,8 @@ fun MultiAppPickerBottomSheet(
     val scope = rememberCoroutineScope()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
-    val selectionCount = uiState.selectedAppsForSchedule.size
+    val currentSelected = selectedPackages ?: uiState.selectedAppsForSchedule
+    val selectionCount = currentSelected.size
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -182,11 +184,13 @@ fun MultiAppPickerBottomSheet(
                         if (tab == PickerTab.APPS) {
                             MultiAppsContent(
                                 uiState = uiState,
+                                selectedPackages = currentSelected,
                                 onAppToggled = onAppToggled
                             )
                         } else {
                             MultiWebsitesContent(
                                 uiState = uiState,
+                                selectedPackages = currentSelected,
                                 onWebsiteToggled = onWebsiteToggled
                             )
                         }
@@ -234,17 +238,18 @@ internal fun filterPickerApps(apps: List<AppInfo>, query: String): List<AppInfo>
 @Composable
 private fun MultiAppsContent(
     uiState: FocusUiState,
+    selectedPackages: Set<String>,
     onAppToggled: (String) -> Unit
 ) {
     val installedPackageSet = remember(uiState.installedApps, uiState.installedPackages) {
         uiState.installedPackages + uiState.installedApps.map { it.packageName }
     }
 
-    val deletedSelectedApps = remember(uiState.selectedAppsForSchedule, installedPackageSet) {
+    val deletedSelectedApps = remember(selectedPackages, installedPackageSet) {
         if (installedPackageSet.isEmpty()) {
             emptyList()
         } else {
-            uiState.selectedAppsForSchedule
+            selectedPackages
                 .filterNot { WebsiteRepository.isWebsitePackageName(it) }
                 .filterNot { it in installedPackageSet }
                 .sorted()
@@ -302,7 +307,7 @@ private fun MultiAppsContent(
             allApps,
             key = { _, app -> app.packageName }
         ) { index, app ->
-            val isSelected = app.packageName in uiState.selectedAppsForSchedule
+            val isSelected = app.packageName in selectedPackages
             val itemScale by animateFloatAsState(
                 targetValue = if (isSelected) 1f else 0.98f,
                 animationSpec = spring(
@@ -351,9 +356,10 @@ private fun MultiAppsContent(
 @Composable
 private fun MultiWebsitesContent(
     uiState: FocusUiState,
+    selectedPackages: Set<String>,
     onWebsiteToggled: ((String) -> Unit)? = null
 ) {
-    val selectedWebsites = uiState.selectedAppsForSchedule.filter { WebsiteRepository.isWebsitePackageName(it) }
+    val selectedWebsites = selectedPackages.filter { WebsiteRepository.isWebsitePackageName(it) }
 
     if (uiState.websiteSuggestionsLoading) {
         Box(modifier = Modifier.fillMaxSize().padding(bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()), contentAlignment = Alignment.Center) {
@@ -385,7 +391,7 @@ private fun MultiWebsitesContent(
                 key = { _, domain -> "recent_$domain" }
             ) { index, domain ->
                 val packageName = WebsiteRepository.createPackageName(domain)
-                val isSelected = packageName in uiState.selectedAppsForSchedule
+                val isSelected = packageName in selectedPackages
                 val shape = when {
                     recentWebsites.size == 1 -> RoundedCornerShape(24.dp)
                     index == 0 -> RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp, bottomStart = 8.dp, bottomEnd = 8.dp)

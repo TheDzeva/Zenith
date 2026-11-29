@@ -268,26 +268,47 @@ fun ShieldOverlaySheetContent(
 
             val s = shieldRepository.getShieldByPackageNameFlow(packageName).first()
 
-            val dailyUsage = if (WebsiteRepository.isWebsitePackageName(packageName)) {
-                val domain = WebsiteRepository.extractDomainFromPackageName(packageName)
-                val todayDate = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())
-                val websiteUsage = withContext(Dispatchers.IO) {
-                    shieldRepository.getWebsiteUsage(todayDate, domain)
-                }
-                (websiteUsage?.usageTimeMillis ?: 0L).coerceAtMost(timeSinceMidnight)
-            } else {
-                detailedUsage.appUsageMap[packageName] ?: 0L
-            }
-
-            val liveAppUsage = if (s != null && s.limitPeriod == LimitPeriod.WEEKLY) {
-                withContext(Dispatchers.IO) {
-                    shieldRepository.getWeeklyUsageLive(packageName, dailyUsage.coerceAtMost(timeSinceMidnight))
-                }
-            } else {
-                dailyUsage
-            }
-
             val shieldEntity = s ?: shield
+            val liveAppUsage = if (shieldEntity != null) {
+                shieldEntity.effectivePackageNames.sumOf { pkg ->
+                    val pkgUsage = if (WebsiteRepository.isWebsitePackageName(pkg)) {
+                        val domain = WebsiteRepository.extractDomainFromPackageName(pkg)
+                        val todayDate = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())
+                        val websiteUsage = withContext(Dispatchers.IO) {
+                            shieldRepository.getWebsiteUsage(todayDate, domain)
+                        }
+                        (websiteUsage?.usageTimeMillis ?: 0L).coerceAtMost(timeSinceMidnight)
+                    } else {
+                        detailedUsage.appUsageMap[pkg] ?: 0L
+                    }
+                    if (shieldEntity.limitPeriod == LimitPeriod.WEEKLY) {
+                        withContext(Dispatchers.IO) {
+                            shieldRepository.getWeeklyUsageLive(pkg, pkgUsage.coerceAtMost(timeSinceMidnight))
+                        }
+                    } else {
+                        pkgUsage
+                    }
+                }
+            } else {
+                val dailyUsage = if (WebsiteRepository.isWebsitePackageName(packageName)) {
+                    val domain = WebsiteRepository.extractDomainFromPackageName(packageName)
+                    val todayDate = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())
+                    val websiteUsage = withContext(Dispatchers.IO) {
+                        shieldRepository.getWebsiteUsage(todayDate, domain)
+                    }
+                    (websiteUsage?.usageTimeMillis ?: 0L).coerceAtMost(timeSinceMidnight)
+                } else {
+                    detailedUsage.appUsageMap[packageName] ?: 0L
+                }
+
+                if (s != null && s.limitPeriod == LimitPeriod.WEEKLY) {
+                    withContext(Dispatchers.IO) {
+                        shieldRepository.getWeeklyUsageLive(packageName, dailyUsage.coerceAtMost(timeSinceMidnight))
+                    }
+                } else {
+                    dailyUsage
+                }
+            }
             val limitMillis = shieldEntity?.timeLimitMinutes?.times(60000L) ?: 0L
             val isAchieved = if (shieldEntity != null) com.etrisad.zenith.service.SharedMonitoringState.notifiedGoals.contains(packageName) else false
             val usage = if (isAchieved && liveAppUsage < limitMillis) limitMillis else liveAppUsage
@@ -343,7 +364,7 @@ fun ShieldOverlaySheetContent(
             liveUses
         }
     }
-    val maxUses = currentShield?.maxUsesPerPeriod ?: shield?.maxUsesPerPeriod ?: 5
+    val maxUses = currentShield?.maxUsesPerPeriod ?: shield?.maxUsesPerPeriod ?: 100
     val isUsesExceeded = remember(currentUses, maxUses, isIncentiveBlocked) { isIncentiveBlocked || currentUses >= maxUses }
     val isTimeLimitReached = remember(currentTotalUsageToday, currentShield) {
         currentShield != null && currentShield.timeLimitMinutes > 0 && currentTotalUsageToday >= (currentShield.timeLimitMinutes * 60 * 1000L)

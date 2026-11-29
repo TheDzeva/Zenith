@@ -37,7 +37,7 @@ data class ShieldEntity(
     val isPausePointEnabled: Boolean = true,
     val remainingTimeMillis: Long = 0L,
     val lastUsedTimestamp: Long = 0L,
-    val maxUsesPerPeriod: Int = 5,
+    val maxUsesPerPeriod: Int = 100,
     val refreshPeriodMinutes: Int = 60,
     val currentPeriodUses: Int = 0,
     val lastPeriodResetTimestamp: Long = 0L,
@@ -73,5 +73,10 @@ data class ShieldEntity(
     @androidx.room.ColumnInfo(defaultValue = "1,2,3,4,5,6,7")
     val activeDays: Set<Int> = setOf(1, 2, 3, 4, 5, 6, 7),
     @androidx.room.ColumnInfo(defaultValue = "1")
-    val isGoalOverlayEnabled: Boolean = true
-)
+    val isGoalOverlayEnabled: Boolean = true,
+    @androidx.room.ColumnInfo(defaultValue = "")
+    val packageNames: List<String> = emptyList()
+) {
+    val effectivePackageNames: List<String>
+        get() = if (packageNames.isEmpty()) listOf(packageName) else packageNames
+}

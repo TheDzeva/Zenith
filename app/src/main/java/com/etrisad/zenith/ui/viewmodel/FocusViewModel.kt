@@ -74,7 +74,13 @@ data class FocusUiState(
     val websiteSuggestions: List<String> = emptyList(),
     val websiteSuggestionsLoading: Boolean = false,
     val selectedWebsiteUrl: String? = null,
-    val recentWebsites: List<String> = emptyList()
+    val recentWebsites: List<String> = emptyList(),
+    val isMultiAppPickerOpen: Boolean = false,
+    val selectedAppsForFocus: Set<String> = emptySet(),
+    val selectedAppsListForFocus: List<AppInfo> = emptyList(),
+    val selectedShieldDetail: ShieldEntity? = null,
+    val shieldDetailUsages: Map<String, Long> = emptyMap(),
+    val shieldDetailTotalUsage: Long = 0L
 )
 
 @OptIn(kotlinx.coroutines.FlowPreview::class)
@@ -183,21 +189,20 @@ class FocusViewModel(
                     }
                 }
 
+                val todayDate = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.getDefault()).format(java.util.Date())
                 val liveShields = latestShields.map { shield ->
-                    val usage = if (WebsiteRepository.isWebsitePackageName(shield.packageName)) {
-                        val domain = WebsiteRepository.extractDomainFromPackageName(shield.packageName)
-                        val todayDate = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.getDefault()).format(java.util.Date())
-                        shieldRepository.getWebsiteUsage(todayDate, domain)?.usageTimeMillis ?: 0L
-                    } else {
-                        accurateUsageMap[shield.packageName] ?: 0L
+                    val usage = shield.effectivePackageNames.sumOf { pkg ->
+                        if (WebsiteRepository.isWebsitePackageName(pkg)) {
+                            val domain = WebsiteRepository.extractDomainFromPackageName(pkg)
+                            shieldRepository.getWebsiteUsage(todayDate, domain)?.usageTimeMillis ?: 0L
+                        } else {
+                            val live = accurateUsageMap[pkg] ?: 0L
+                            val db = shieldRepository.getUsageByDateAndPackage(todayDate, pkg)?.usageTimeMillis ?: 0L
+                            maxOf(live, db)
+                        }
                     }
                     val limitMillis = shield.timeLimitMinutes * 60 * 1000L
-                    val liveRemaining = (limitMillis - usage).coerceAtLeast(0L)
-                    val finalRemaining = if (shield.remainingTimeMillis > 0 && liveRemaining > shield.remainingTimeMillis) {
-                        shield.remainingTimeMillis
-                    } else {
-                        liveRemaining
-                    }
+                    val finalRemaining = (limitMillis - usage).coerceAtLeast(0L)
                     
                     shield.copy(remainingTimeMillis = finalRemaining)
                 }
@@ -631,6 +636,7 @@ class FocusViewModel(
     }
 
     fun saveFocus(
+        packageNames: List<String> = emptyList(),
         packageName: String,
         appName: String,
         timeLimitMinutes: Int,
@@ -640,7 +646,7 @@ class FocusViewModel(
         isAutoQuitEnabled: Boolean = false,
         isEndOverlayEnabled: Boolean = true,
         isPausePointEnabled: Boolean = true,
-        maxUsesPerPeriod: Int = 5,
+        maxUsesPerPeriod: Int = 100,
         refreshPeriodMinutes: Int = 60,
         goalReminderPeriodMinutes: Int = 0,
         isDelayAppEnabled: Boolean = false,
@@ -653,13 +659,15 @@ class FocusViewModel(
         isGoalOverlayEnabled: Boolean = true,
         activeDays: Set<Int> = setOf(1, 2, 3, 4, 5, 6, 7)
     ) {
+        val effectivePackageNames = if (packageNames.isEmpty()) listOf(packageName) else packageNames
+        val primaryPkg = effectivePackageNames.firstOrNull() ?: packageName
         val type = _uiState.value.selectedFocusType
-        val isWebsite = WebsiteRepository.isWebsitePackageName(packageName)
+        val isWebsite = WebsiteRepository.isWebsitePackageName(primaryPkg)
         val websiteUrl = if (isWebsite) (url ?: _uiState.value.selectedWebsiteUrl) else null
         viewModelScope.launch {
             try {
-                DbLogBuffer.d("ZenithGoalShield", "SAVE_START: pkg=$packageName type=$type isWebsite=$isWebsite appName=$appName timeLimit=${timeLimitMinutes}m")
-                val existing = allShields.find { it.packageName == packageName }
+                DbLogBuffer.d("ZenithGoalShield", "SAVE_START: pkgs=$effectivePackageNames type=$type isWebsite=$isWebsite appName=$appName timeLimit=${timeLimitMinutes}m")
+                val existing = allShields.find { it.packageName == primaryPkg || it.effectivePackageNames.any { p -> p in effectivePackageNames } }
                 DbLogBuffer.d("ZenithGoalShield", "SAVE_EXISTING: ${if (existing != null) "UPDATE existing ${existing.type}" else "NEW insert"}")
 
                 val shouldResetStreak = existing?.let {
@@ -673,10 +681,11 @@ class FocusViewModel(
 
                 val periodChanged = existing != null && existing.limitPeriod != limitPeriod
                 val shield = ShieldEntity(
-                    packageName = packageName,
+                    packageName = primaryPkg,
                     appName = appName,
                     type = type,
                     timeLimitMinutes = timeLimitMinutes,
+                    packageNames = effectivePackageNames,
                     limitPeriod = limitPeriod,
                     emergencyUseCount = existing?.emergencyUseCount ?: 0,
                     maxEmergencyUses = if (type == FocusType.SHIELD) maxEmergencyUses else 0,
@@ -722,6 +731,80 @@ class FocusViewModel(
         }
     }
 
+    fun startMultiAppFocus(type: FocusType) {
+        _uiState.update { it.copy(
+            selectedFocusType = type,
+            selectedAppsForFocus = emptySet(),
+            selectedAppsListForFocus = emptyList(),
+            isMultiAppPickerOpen = true
+        ) }
+    }
+
+    fun toggleAppForFocusSelection(packageName: String) {
+        _uiState.update { state ->
+            val current = state.selectedAppsForFocus
+            val newSelection = if (packageName in current) current - packageName else current + packageName
+            state.copy(selectedAppsForFocus = newSelection)
+        }
+    }
+
+    fun confirmMultiAppFocusSelection() {
+        val selectedPkgs = _uiState.value.selectedAppsForFocus
+        if (selectedPkgs.isEmpty()) return
+        val appList = _allInstalledApps.value.filter { it.packageName in selectedPkgs }
+        _uiState.update { it.copy(
+            isMultiAppPickerOpen = false,
+            selectedAppsListForFocus = appList,
+            selectedAppForFocus = appList.firstOrNull(),
+            isSettingsSheetOpen = true,
+            selectedAppUsageToday = 0L
+        ) }
+    }
+
+    fun closeMultiAppPicker() {
+        _uiState.update { it.copy(isMultiAppPickerOpen = false) }
+    }
+
+    fun openShieldDetail(shield: ShieldEntity) {
+        viewModelScope.launch {
+            val (usages, total) = withContext(Dispatchers.IO) {
+                val usm = context.getSystemService(Context.USAGE_STATS_SERVICE) as android.app.usage.UsageStatsManager
+                val accurateUsageMap = try {
+                    com.etrisad.zenith.util.ScreenUsageHelper.fetchAppUsageTodayTillNow(usm, dayStartHour = com.etrisad.zenith.service.SharedMonitoringState.cachedDayStartHour, dayStartMinute = com.etrisad.zenith.service.SharedMonitoringState.cachedDayStartMinute)
+                } catch (e: Exception) {
+                    emptyMap<String, Long>()
+                }
+                val map = mutableMapOf<String, Long>()
+                var tot = 0L
+                for (pkg in shield.effectivePackageNames) {
+                    val u = if (WebsiteRepository.isWebsitePackageName(pkg)) {
+                        val domain = WebsiteRepository.extractDomainFromPackageName(pkg)
+                        val todayDate = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.getDefault()).format(java.util.Date())
+                        shieldRepository.getWebsiteUsage(todayDate, domain)?.usageTimeMillis ?: 0L
+                    } else {
+                        accurateUsageMap[pkg] ?: 0L
+                    }
+                    map[pkg] = u
+                    tot += u
+                }
+                map to tot
+            }
+            _uiState.update { it.copy(
+                selectedShieldDetail = shield,
+                shieldDetailUsages = usages,
+                shieldDetailTotalUsage = total
+            ) }
+        }
+    }
+
+    fun closeShieldDetail() {
+        _uiState.update { it.copy(
+            selectedShieldDetail = null,
+            shieldDetailUsages = emptyMap(),
+            shieldDetailTotalUsage = 0L
+        ) }
+    }
+
     fun deleteShield(shield: ShieldEntity) {
         viewModelScope.launch {
             shieldRepository.deleteShield(shield)
@@ -729,27 +812,26 @@ class FocusViewModel(
     }
 
     fun editShield(shield: ShieldEntity) {
-        val appInfo = AppInfo(shield.packageName, shield.appName)
+        val appList = shield.effectivePackageNames.map { pkg ->
+            _allInstalledApps.value.find { it.packageName == pkg } ?: AppInfo(pkg, pkg)
+        }
         _uiState.update {
             it.copy(
-                selectedAppForFocus = appInfo,
+                selectedAppForFocus = appList.firstOrNull(),
+                selectedAppsForFocus = shield.effectivePackageNames.toSet(),
+                selectedAppsListForFocus = appList,
                 selectedFocusType = shield.type,
                 isSettingsSheetOpen = true,
-                selectedAppUsageToday =
-                    if (it.selectedAppForFocus?.packageName == shield.packageName) it.selectedAppUsageToday else 0L
+                selectedAppUsageToday = 0L
             )
         }
         viewModelScope.launch {
-            val usage = try {
-                withContext(Dispatchers.IO) {
-                    getUsageTodayForPackage(shield.packageName)
+            val totalUsage = withContext(Dispatchers.IO) {
+                shield.effectivePackageNames.sumOf { pkg ->
+                    getUsageTodayForPackage(pkg)
                 }
-            } catch (_: Exception) {
-                0L
             }
-            if (_uiState.value.selectedAppForFocus?.packageName == shield.packageName) {
-                _uiState.update { it.copy(selectedAppUsageToday = usage) }
-            }
+            _uiState.update { it.copy(selectedAppUsageToday = totalUsage) }
         }
     }
 

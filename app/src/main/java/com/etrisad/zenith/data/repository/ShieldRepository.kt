@@ -293,9 +293,9 @@ class ShieldRepository(
     }
 
     suspend fun getShieldByPackageName(packageName: String): ShieldEntity? {
-        _allShieldsCache.value.find { it.packageName == packageName }?.let { return it }
+        _allShieldsCache.value.find { it.effectivePackageNames.contains(packageName) }?.let { return it }
         return try {
-            shieldDao.getShieldByPackageName(packageName)
+            shieldDao.getAllShields().first().find { it.effectivePackageNames.contains(packageName) }
         } catch (_: Exception) {
             null
         }

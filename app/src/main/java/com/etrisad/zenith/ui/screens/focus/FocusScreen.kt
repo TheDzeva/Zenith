@@ -168,7 +168,14 @@ fun FocusScreen(
                     if (uiState.isSelectionMode) {
                         viewModel.toggleShieldSelection(target.packageName)
                     } else {
-                        onAppClick(target)
+                        val shield = (uiState.activeShields + uiState.activeGoals).find { 
+                            it.packageName == target.packageName || it.effectivePackageNames.contains(target.packageName) 
+                        }
+                        if (shield != null) {
+                            viewModel.openShieldDetail(shield)
+                        } else {
+                            onAppClick(target)
+                        }
                     }
                 } else lockdownShakeTrigger++
             },
@@ -306,8 +313,7 @@ fun FocusScreen(
                     ExpressiveFabMenuItem(
                         onClick = {
                             isFabMenuExpanded = false
-                            viewModel.selectAppForFocus(null, FocusType.SHIELD)
-                            isAppPickerOpen.value = true
+                            viewModel.startMultiAppFocus(FocusType.SHIELD)
                         },
                         icon = { Icon(Icons.Outlined.Shield, contentDescription = null) },
                         text = { Text("Add Shield") }
@@ -318,8 +324,7 @@ fun FocusScreen(
                     ExpressiveFabMenuItem(
                         onClick = {
                             isFabMenuExpanded = false
-                            viewModel.selectAppForFocus(null, FocusType.GOAL)
-                            isAppPickerOpen.value = true
+                            viewModel.startMultiAppFocus(FocusType.GOAL)
                         },
                         icon = { Icon(Icons.Outlined.Flag, contentDescription = null) },
                         text = { Text("Add Goal") }
@@ -384,26 +389,45 @@ fun FocusScreen(
             )
         }
 
-        if (uiState.isSettingsSheetOpen && uiState.selectedAppForFocus != null && !isInLockdown) {
-            val appInfo = uiState.selectedAppForFocus!!
-            val existingShield = (uiState.activeShields + uiState.activeGoals).find { it.packageName == appInfo.packageName }
+        if (uiState.isMultiAppPickerOpen) {
+            MultiAppPickerBottomSheet(
+                uiState = uiState,
+                selectedPackages = uiState.selectedAppsForFocus,
+                onDismiss = { viewModel.closeMultiAppPicker() },
+                onAppToggled = { viewModel.toggleAppForFocusSelection(it) },
+                onConfirm = { viewModel.confirmMultiAppFocusSelection() },
+                onSearchQueryChange = { viewModel.onSearchQueryChange(it) },
+                onTabChange = { viewModel.setPickerTab(it) },
+                onWebsiteSearchChange = { viewModel.onWebsiteSearchQueryChange(it) },
+                onWebsiteToggled = { viewModel.toggleAppForFocusSelection(com.etrisad.zenith.data.website.WebsiteRepository.createPackageName(it)) },
+                title = if (uiState.selectedFocusType == FocusType.SHIELD) "Select Apps for Shield" else "Select Apps for Goal",
+                allowEmptySelection = false
+            )
+        }
+
+        if (uiState.isSettingsSheetOpen && (uiState.selectedAppsListForFocus.isNotEmpty() || uiState.selectedAppForFocus != null) && !isInLockdown) {
+            val selectedApps = uiState.selectedAppsListForFocus.ifEmpty { listOfNotNull(uiState.selectedAppForFocus) }
+            val existingShield = (uiState.activeShields + uiState.activeGoals).find { 
+                selectedApps.any { app -> app.packageName == it.packageName || it.effectivePackageNames.contains(app.packageName) }
+            }
 
             if (uiState.selectedFocusType == FocusType.GOAL) {
                 GoalSettingsBottomSheet(
-                    appInfo = appInfo,
+                    appInfo = selectedApps.firstOrNull() ?: AppInfo("", ""),
                     usageToday = uiState.selectedAppUsageToday,
                     existingShield = existingShield,
                     onDismiss = { viewModel.closeSettingsSheet() },
                     onSave = { limit, reminders, goalReminder, isCaller, isSound, soundUri, period, isHudEnabled, isGoalOverlayEnabled ->
                         viewModel.saveFocus(
-                            packageName = appInfo.packageName,
-                            appName = appInfo.appName,
+                            packageNames = selectedApps.map { it.packageName },
+                            packageName = selectedApps.firstOrNull()?.packageName ?: "",
+                            appName = if (selectedApps.size == 1) selectedApps.first().appName else selectedApps.joinToString(", ") { it.appName },
                             timeLimitMinutes = limit,
                             maxEmergencyUses = 3,
                             isRemindersEnabled = reminders,
                             isStrictModeEnabled = false,
                             isAutoQuitEnabled = false,
-                            maxUsesPerPeriod = 5,
+                            maxUsesPerPeriod = 100,
                             refreshPeriodMinutes = 60,
                             goalReminderPeriodMinutes = goalReminder,
                             isDelayAppEnabled = false,
@@ -418,14 +442,16 @@ fun FocusScreen(
                 )
             } else {
                 ShieldSettingsBottomSheet(
-                    appInfo = appInfo,
+                    appInfo = selectedApps.firstOrNull() ?: AppInfo("", ""),
+                    selectedApps = selectedApps,
                     usageToday = uiState.selectedAppUsageToday,
                     existingShield = existingShield,
                     onDismiss = { viewModel.closeSettingsSheet() },
                     onSave = { limit, emergency, reminders, strict, pausePoint, endOverlay, autoQuit, maxUses, refresh, delayApp, period, days ->
                         viewModel.saveFocus(
-                            packageName = appInfo.packageName,
-                            appName = appInfo.appName,
+                            packageNames = selectedApps.map { it.packageName },
+                            packageName = selectedApps.firstOrNull()?.packageName ?: "",
+                            appName = if (selectedApps.size == 1) selectedApps.first().appName else selectedApps.joinToString(", ") { it.appName },
                             timeLimitMinutes = limit,
                             maxEmergencyUses = emergency,
                             isRemindersEnabled = reminders,
@@ -466,6 +492,31 @@ fun FocusScreen(
                 },
                 leverCount = 3,
                 showTimeSelection = false
+            )
+        }
+
+        uiState.selectedShieldDetail?.let { shield ->
+            ShieldDetailBottomSheet(
+                shield = shield,
+                appUsages = uiState.shieldDetailUsages,
+                totalUsageToday = uiState.shieldDetailTotalUsage,
+                onDismiss = { viewModel.closeShieldDetail() },
+                onEdit = {
+                    viewModel.closeShieldDetail()
+                    if (!isInLockdown) onEditShield(shield)
+                    else lockdownShakeTrigger++
+                },
+                onDelete = {
+                    viewModel.closeShieldDetail()
+                    if (!isInLockdown) pendingDeleteShield = shield
+                    else lockdownShakeTrigger++
+                },
+                onAppClick = { target ->
+                    viewModel.closeShieldDetail()
+                    if (!isInLockdown) {
+                        onAppClick(target)
+                    } else lockdownShakeTrigger++
+                }
             )
         }
     }
