@@ -33,7 +33,9 @@ import androidx.compose.material.icons.outlined.Lightbulb
 import androidx.compose.material.icons.outlined.TrackChanges
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material3.*
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.toShape
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.*
@@ -236,13 +238,19 @@ fun UsageStatsScreen(
         }
     }
 
+    @Composable
     fun getGroupShape(index: Int, total: Int): RoundedCornerShape {
-        return when {
-            total == 1 -> RoundedCornerShape(24.dp)
-            index == 0 -> RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp, bottomStart = 8.dp, bottomEnd = 8.dp)
-            index == total - 1 -> RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp, bottomStart = 24.dp, bottomEnd = 24.dp)
-            else -> RoundedCornerShape(8.dp)
+        val (tlT, trT, blT, brT) = when {
+            total <= 1 -> listOf(24.dp, 24.dp, 24.dp, 24.dp)
+            index == 0 -> listOf(24.dp, 24.dp, 8.dp, 8.dp)
+            index == total - 1 -> listOf(8.dp, 8.dp, 24.dp, 24.dp)
+            else -> listOf(8.dp, 8.dp, 8.dp, 8.dp)
         }
+        val tl by animateDpAsState(tlT, animationSpec = tween(260), label = "usageTl")
+        val tr by animateDpAsState(trT, animationSpec = tween(260), label = "usageTr")
+        val bl by animateDpAsState(blT, animationSpec = tween(260), label = "usageBl")
+        val br by animateDpAsState(brT, animationSpec = tween(260), label = "usageBr")
+        return RoundedCornerShape(topStart = tl, topEnd = tr, bottomStart = bl, bottomEnd = br)
     }
 
     val shieldUsage = uiState.shieldUsage
@@ -2534,6 +2542,7 @@ fun UsagePatternItem(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun GoalHeatmapItem(
     history: List<DailyUsage>,
@@ -2544,6 +2553,7 @@ fun GoalHeatmapItem(
     onDayClick: (Long) -> Unit
 ) {
     val last14Days = remember(history) { history.takeLast(14) }
+    val heatmapShapesList = heatmapShapes()
     GroupedCard(index = index, total = total) {
         Column(modifier = Modifier.padding(16.dp)) {
             Text(
@@ -2583,15 +2593,20 @@ fun GoalHeatmapItem(
                         label = "HeatmapScale"
                     )
 
+                    val dayShape = if (day.totalTime == 0L) {
+                        RoundedCornerShape(4.dp)
+                    } else {
+                        remember(day.date) { heatmapShapesList.random() }
+                    }
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .height(24.dp)
+                            .aspectRatio(1f)
                             .graphicsLayer {
                                 scaleX = animatedScale
                                 scaleY = animatedScale
                             }
-                            .clip(RoundedCornerShape(4.dp))
+                            .clip(dayShape)
                             .background(animatedColor)
                             .clickable { onDayClick(day.date) }
                     )
@@ -3339,3 +3354,43 @@ private fun AnalyticsMiniCard(
         }
     }
 }
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun heatmapShapes(): List<Shape> = listOf(
+    MaterialShapes.Arch.toShape(),
+    MaterialShapes.Arrow.toShape(),
+    MaterialShapes.Boom.toShape(),
+    MaterialShapes.Bun.toShape(),
+    MaterialShapes.Burst.toShape(),
+    MaterialShapes.Circle.toShape(),
+    MaterialShapes.ClamShell.toShape(),
+    MaterialShapes.Clover4Leaf.toShape(),
+    MaterialShapes.Clover8Leaf.toShape(),
+    MaterialShapes.Cookie12Sided.toShape(),
+    MaterialShapes.Cookie4Sided.toShape(),
+    MaterialShapes.Cookie6Sided.toShape(),
+    MaterialShapes.Cookie7Sided.toShape(),
+    MaterialShapes.Cookie9Sided.toShape(),
+    MaterialShapes.Diamond.toShape(),
+    MaterialShapes.Fan.toShape(),
+    MaterialShapes.Flower.toShape(),
+    MaterialShapes.Gem.toShape(),
+    MaterialShapes.Ghostish.toShape(),
+    MaterialShapes.Heart.toShape(),
+    MaterialShapes.Oval.toShape(),
+    MaterialShapes.Pentagon.toShape(),
+    MaterialShapes.Pill.toShape(),
+    MaterialShapes.PixelCircle.toShape(),
+    MaterialShapes.PixelTriangle.toShape(),
+    MaterialShapes.Puffy.toShape(),
+    MaterialShapes.PuffyDiamond.toShape(),
+    MaterialShapes.SemiCircle.toShape(),
+    MaterialShapes.Slanted.toShape(),
+    MaterialShapes.SoftBoom.toShape(),
+    MaterialShapes.SoftBurst.toShape(),
+    MaterialShapes.Square.toShape(),
+    MaterialShapes.Sunny.toShape(),
+    MaterialShapes.Triangle.toShape(),
+    MaterialShapes.VerySunny.toShape()
+)

@@ -24,6 +24,7 @@ object FeatureInfoRegistry {
         route == Screen.Profile.route -> profile
         route == Screen.Achievements.route -> achievements
         route == Screen.Level.route -> level
+        route == Screen.Recap.route -> recap
         route?.startsWith("pause_point_type") == true -> pausePointType
         route == Screen.OverlayAppearance.route -> overlayAppearance
         route == Screen.GSFlexCustomizer.route -> gsFlexCustomizer
@@ -31,6 +32,9 @@ object FeatureInfoRegistry {
         route == Screen.DataRepairment.route -> dataRepairment
         route == Screen.SystemUsageDebug.route -> systemUsageDebug
         route == Screen.FontTest.route -> fontTest
+        route == Screen.LanguageSettings.route -> languageSettings
+        route == Screen.TranslationLanguages.route -> translationLanguages
+        route?.startsWith("translation_strings") == true -> translationStrings
         route?.startsWith("settings_category") == true -> when (category?.lowercase()) {
             "features" -> featuresCategory
             "appearance" -> appearanceCategory
@@ -409,6 +413,24 @@ object FeatureInfoRegistry {
         )
     )
 
+    private val recap = FeatureInfo(
+        title = "Recap",
+        summary = "Your month in focus: personalized Zenith Focus Capsule card, tabbed summaries, and an immersive story playback.",
+        sections = listOf(
+            FeatureInfoSections.whatItDoes(
+                "Builds a personalized Focus Capsule card for the current month or earlier periods from recorded usage data.",
+                "Unlocks once the period has at least 7 tracked days and 3 apps.",
+                "Play the recap story directly from the card to experience an immersive animated wrapped presentation of your screen time, app highlights, and habits.",
+                "Everything is derived on read, so data repairs, restored backups, or deleted apps are instantly reflected."
+            ),
+            FeatureInfoSections.whatYoullSee(
+                "A personalized Focus Capsule card with your equipped profile shape, custom banner, and period label, accompanied by tabbed summary cards (Time, Apps, Categories, Habits).",
+                "An archive of earlier periods to explore past recaps and insights.",
+                "Share or copy a text summary of the period from the hub, and manage monthly recap notifications in features."
+            )
+        )
+    )
+
     private val level = FeatureInfo(
         title = "Level",
         summary = "Your XP level, level rewards, and daily XP history.",
@@ -680,6 +702,69 @@ object FeatureInfoRegistry {
             FeatureInfoSections.tips(
                 "Type anything in Custom to stress-test glyphs at large sizes.",
                 "Presets are a fast way to A/B different axis combinations."
+            )
+        )
+    )
+
+    private val languageSettings = FeatureInfo(
+        title = "Language",
+        summary = "Choose the app language and contribute translations for languages that are not complete yet.",
+        sections = listOf(
+            FeatureInfoSections.whatItDoes(
+                "Switches the app between English (the built-in language) and every language installed on this device.",
+                "Shows the completion percentage of each language against the strings in the current app version.",
+                "Opens the translation workspace where contributors fill in missing strings."
+            ),
+            FeatureInfoSections.whatYoullSee(
+                "A Language picker sheet listing English and installed languages with their percentages.",
+                "An entry point to the translation workspace where missing strings and new languages are handled.",
+                "A note about how much of the interface is already translated."
+            ),
+            FeatureInfoSections.tips(
+                "A language below 100% after an app update simply needs the new strings filled in; existing translations are kept.",
+                "Translations are stored on this device only, so back them up before reinstalling the app."
+            )
+        )
+    )
+
+    private val translationLanguages = FeatureInfo(
+        title = "Translations",
+        summary = "Your contributed languages, their progress, and the entry point to continue or submit work.",
+        sections = listOf(
+            FeatureInfoSections.whatItDoes(
+                "Lists every language stored on this device with its completion percentage for the current string catalog.",
+                "Requires the language details (name, locale, translator) before strings can be edited.",
+                "Provides restore, export, compile, and delete actions per language."
+            ),
+            FeatureInfoSections.whatYoullSee(
+                "Cards with a wavy progress bar, translated/total counts, and the translator name.",
+                "An Add a language sheet where installed languages resume from their percentage and new ones start at 0%.",
+                "A menu with Edit details, Restore from file, Export JSON, Compile submission TXT, and Delete."
+            ),
+            FeatureInfoSections.tips(
+                "Compile the submission TXT once a language hits 100% and attach it to a Zenith issue.",
+                "Export JSON is the editable source; the bundle file backs up every language at once."
+            )
+        )
+    )
+
+    private val translationStrings = FeatureInfo(
+        title = "Strings",
+        summary = "Every string of one language, grouped by the screen it appears on.",
+        sections = listOf(
+            FeatureInfoSections.whatItDoes(
+                "Shows the catalog total, translated count, and percentage for the selected language.",
+                "Groups strings into collapsible cards per screen, with a wavy progress ring per group.",
+                "Filters by missing, translated, or invalid placeholders and searches keys, English, or translations."
+            ),
+            FeatureInfoSections.whatYoullSee(
+                "A circular wavy overall progress with the language name and counts.",
+                "Screen groups with icons that expand to rounded rows; tapping a row opens the editor sheet.",
+                "Zen mode and Fill next empty shortcuts for working through the remaining strings."
+            ),
+            FeatureInfoSections.tips(
+                "Zen mode serves random unfinished strings and moves to the next one after each save.",
+                "Opening a language from the picker jumps straight to the first screen that still needs work."
             )
         )
     )

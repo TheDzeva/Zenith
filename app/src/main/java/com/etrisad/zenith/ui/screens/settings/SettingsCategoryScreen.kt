@@ -111,9 +111,20 @@ fun SettingsCategoryScreen(
 
                     BackupUtils.backupDatabase(context, it).onSuccess {
                         preferencesRepository.setLastBackupTimestamp(System.currentTimeMillis())
-                        Toast.makeText(context, "Backup successful!", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(
+                            context,
+                            com.etrisad.zenith.i18n.BaseStrings.english(com.etrisad.zenith.i18n.StringKey.Hub.backupSuccessful),
+                            Toast.LENGTH_SHORT
+                        ).show()
                     }.onFailure { e ->
-                        Toast.makeText(context, "Backup failed: ${e.message}", Toast.LENGTH_LONG).show()
+                        Toast.makeText(
+                            context,
+                            String.format(
+                                com.etrisad.zenith.i18n.BaseStrings.english(com.etrisad.zenith.i18n.StringKey.Hub.backupFailed),
+                                e.message ?: ""
+                            ),
+                            Toast.LENGTH_LONG
+                        ).show()
                     }
                 }
             }
@@ -150,7 +161,11 @@ fun SettingsCategoryScreen(
                         pendingRestoreUri = it
                         showRestoreSheet = true
                     } else {
-                        Toast.makeText(context, "Invalid backup file", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(
+                            context,
+                            com.etrisad.zenith.i18n.BaseStrings.english(com.etrisad.zenith.i18n.StringKey.Hub.invalidBackup),
+                            Toast.LENGTH_SHORT
+                        ).show()
                     }
                 }
             }
@@ -279,6 +294,7 @@ fun SettingsCategoryScreen(
                         onDailyRecapEnabledChange = { enabled -> coroutineScope.launch { preferencesRepository.setDailyRecapEnabled(enabled) } },
                         onWeeklyInsightEnabledChange = { enabled -> coroutineScope.launch { preferencesRepository.setWeeklyInsightEnabled(enabled) } },
                         onTrendMilestoneEnabledChange = { enabled -> coroutineScope.launch { preferencesRepository.setTrendMilestoneEnabled(enabled) } },
+                        onRecapNotificationEnabledChange = { enabled -> coroutineScope.launch { preferencesRepository.setRecapNotificationEnabled(enabled) } },
                         onIncentiveLockEnabledChange = { enabled -> coroutineScope.launch { preferencesRepository.setIncentiveLockEnabled(enabled) } },
                         onIncentiveLockDisableRequest = { coroutineScope.launch { preferencesRepository.setIncentiveLockDisableRequestTimestamp(System.currentTimeMillis()) } },
                         onIncentiveLockCancelDisableRequest = { coroutineScope.launch { preferencesRepository.setIncentiveLockDisableRequestTimestamp(0L) } },
@@ -305,11 +321,14 @@ fun SettingsCategoryScreen(
                         onFloatingTabBarEnabledChange = { enabled -> coroutineScope.launch { preferencesRepository.setFloatingTabBarEnabled(enabled) } },
                         onHeaderInfoButtonEnabledChange = { enabled -> coroutineScope.launch { preferencesRepository.setHeaderInfoButtonEnabled(enabled) } },
                         onSharedTransitionsEnabledChange = { enabled -> coroutineScope.launch { preferencesRepository.setSharedTransitionsEnabled(enabled) } },
+                        onRecapDurationUseDaysHoursChange = { enabled -> coroutineScope.launch { preferencesRepository.setRecapDurationUseDaysHours(enabled) } },
                         onHeroGradientBallsChange = { enabled -> coroutineScope.launch { preferencesRepository.setHeroGradientBallsEnabled(enabled) } },
                         onHeroBallsIdleAnimationChange = { enabled -> coroutineScope.launch { preferencesRepository.setHeroBallsIdleAnimationEnabled(enabled) } },
                         onHeroAmbientGlowScaleChange = { scale -> coroutineScope.launch { preferencesRepository.setHeroAmbientGlowScale(scale) } },
                         onNavigateToGSFlexCustomizer = { navController.navigate(Screen.GSFlexCustomizer.route) },
-                        onNavigateToOverlayAppearance = { navController.navigate(Screen.OverlayAppearance.route) }
+                        onNavigateToOverlayAppearance = { navController.navigate(Screen.OverlayAppearance.route) },
+                        activeLanguageTag = preferences.activeLanguageTag,
+                        onNavigateToLanguageSettings = { navController.navigate(Screen.LanguageSettings.route) }
                     )
                     "data management" -> DataManagementSettings(
                         preferences = preferences,
@@ -335,7 +354,11 @@ fun SettingsCategoryScreen(
                         onBackupNow = {
                             if (preferences.backupDirectoryUri.isNotEmpty()) {
                                 backupManager.runBackupNow(preferences.backupDirectoryUri)
-                                Toast.makeText(context, "Backup started...", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(
+                            context,
+                            com.etrisad.zenith.i18n.BaseStrings.english(com.etrisad.zenith.i18n.StringKey.Hub.backupStarted),
+                            Toast.LENGTH_SHORT
+                        ).show()
                             }
                         },
                         onBackup = { backupLauncher.launch("zenith_backup_${System.currentTimeMillis()}.db") },
@@ -428,6 +451,8 @@ fun SettingsCategoryScreen(
                         onSearchQueryChange = { focusViewModel.onSearchQueryChange(it) },
                         onShowDatabaseIndicatorChange = { enabled -> coroutineScope.launch { preferencesRepository.setShowDatabaseIndicator(enabled) } },
                         onSmartRepairOnRefreshChange = { enabled -> coroutineScope.launch { preferencesRepository.setSmartRepairOnRefresh(enabled) } },
+                        onSetRecapDebugForce = { enabled -> coroutineScope.launch { preferencesRepository.setRecapDebugForce(enabled) } },
+                        onResetRecapLastOpened = { coroutineScope.launch { preferencesRepository.setRecapLastOpened("") } },
                         onNavigateToDatabaseDebug = { navController.navigate(Screen.DatabaseDebug.route) },
                         onNavigateToDataRepairment = { navController.navigate(Screen.DataRepairment.route) },
                         onTestGoalOverlay = { showGoalTestSheet = true },
@@ -629,10 +654,21 @@ fun SettingsCategoryScreen(
                                 backupManager.scheduleBackup(currentBackupInterval, currentBackupUri)
                             }
 
-                            Toast.makeText(context, "Restore successful! Restarting app...", Toast.LENGTH_LONG).show()
+                            Toast.makeText(
+                                context,
+                                com.etrisad.zenith.i18n.BaseStrings.english(com.etrisad.zenith.i18n.StringKey.Hub.restoreSuccessful),
+                                Toast.LENGTH_LONG
+                            ).show()
                             BackupUtils.restartApp(context)
                         }.onFailure { e ->
-                            Toast.makeText(context, "Restore failed: ${e.message}", Toast.LENGTH_LONG).show()
+                            Toast.makeText(
+                                context,
+                                String.format(
+                                    com.etrisad.zenith.i18n.BaseStrings.english(com.etrisad.zenith.i18n.StringKey.Hub.restoreFailed),
+                                    e.message ?: ""
+                                ),
+                                Toast.LENGTH_LONG
+                            ).show()
                         }
                     }
                     showRestoreSheet = false
