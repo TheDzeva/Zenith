@@ -24,6 +24,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -115,6 +116,9 @@ import com.etrisad.zenith.ui.screens.profile.requiredFor
 import com.etrisad.zenith.ui.screens.profile.tierCountFor
 import com.etrisad.zenith.ui.screens.profile.tierDisplayName
 import com.etrisad.zenith.ui.screens.profile.tierIconsForLevel
+import com.etrisad.zenith.ui.screens.recap.RecapScreen
+import com.etrisad.zenith.ui.viewmodel.RecapViewModel
+import com.etrisad.zenith.ui.viewmodel.RecapViewModelFactory
 import com.etrisad.zenith.ui.screens.settings.EyeCareScreen
 import com.etrisad.zenith.ui.screens.settings.LockdownSettings
 import com.etrisad.zenith.ui.screens.settings.TamperProtectionSettings
@@ -175,7 +179,9 @@ fun MainScreen(
     userPreferencesRepository: UserPreferencesRepository,
     windowSizeClass: WindowSizeClass,
     initialPackageName: String? = null,
-    onInitialPackageHandled: () -> Unit = {}
+    onInitialPackageHandled: () -> Unit = {},
+    initialRecap: Boolean = false,
+    onInitialRecapHandled: () -> Unit = {}
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val bedtimeViewModel: BedtimeViewModel = androidx.lifecycle.viewmodel.compose.viewModel(
@@ -252,6 +258,13 @@ fun MainScreen(
         }
     }
 
+    LaunchedEffect(initialRecap) {
+        if (initialRecap) {
+            navController.navigate(Screen.Recap.route) { launchSingleTop = true }
+            onInitialRecapHandled()
+        }
+    }
+
     val isDeepScreen =
         currentRoute == Screen.UsageStats.route ||
                 currentRoute == Screen.Bedtime.route ||
@@ -264,6 +277,7 @@ fun MainScreen(
                 currentRoute == Screen.Lockdown.route ||
                 currentRoute == Screen.TamperProtection.route ||
                 currentRoute == Screen.Pomodoro.route ||
+                currentRoute == Screen.Recap.route ||
                 currentRoute == Screen.Profile.route ||
                 currentRoute == Screen.Achievements.route ||
                 currentRoute == Screen.Level.route ||
@@ -276,11 +290,127 @@ fun MainScreen(
                 currentRoute == Screen.SystemUsageDebug.route ||
                 currentRoute == Screen.OverlayAppearance.route ||
                 currentRoute?.startsWith("settings_category") == true ||
+                currentRoute == Screen.LanguageSettings.route ||
+                currentRoute?.startsWith("translation_") == true ||
                 currentRoute?.startsWith("app_detail") == true ||
                 currentRoute?.startsWith("category_detail") == true
 
     val enterAlwaysScrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
     val pinnedScrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
+
+    val zenithApp = context.applicationContext as com.etrisad.zenith.ZenithApplication
+    val translationRepository = zenithApp.translationRepository
+    val translationCatalogs by translationRepository.catalogs.collectAsState()
+    val appStrings = com.etrisad.zenith.i18n.LocalAppStrings.current
+    var showExitSheet by remember { mutableStateOf(false) }
+    val isMainTab = currentRoute == Screen.Home.route ||
+        currentRoute == Screen.Focus.route ||
+        currentRoute == Screen.Settings.route
+
+    val backupLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri != null) {
+            val text = translationRepository.exportBundle().getOrNull()
+            if (text != null) {
+                runCatching {
+                    context.contentResolver.openOutputStream(uri)?.use { it.write(text.toByteArray()) }
+                }.onSuccess {
+                    android.widget.Toast.makeText(
+                        context,
+                        appStrings.t(com.etrisad.zenith.i18n.StringKey.Language.backupDone),
+                        android.widget.Toast.LENGTH_SHORT
+                    ).show()
+                }.onFailure { error ->
+                    android.widget.Toast.makeText(
+                        context,
+                        appStrings.t(
+                            com.etrisad.zenith.i18n.StringKey.Language.backupFailed,
+                            error.message ?: ""
+                        ),
+                        android.widget.Toast.LENGTH_LONG
+                    ).show()
+                }
+            }
+        }
+    }
+
+    androidx.activity.compose.BackHandler(
+        enabled = isMainTab && translationCatalogs.isNotEmpty() && !showExitSheet
+    ) { showExitSheet = true }
+
+    if (showExitSheet) {
+        val exitSheetState = androidx.compose.material3.rememberModalBottomSheetState(
+            skipPartiallyExpanded = true
+        )
+        androidx.compose.material3.ModalBottomSheet(
+            onDismissRequest = { showExitSheet = false },
+            sheetState = exitSheetState,
+            containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surface
+        ) {
+            androidx.compose.foundation.layout.Column(
+                modifier = androidx.compose.ui.Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp)
+                    .navigationBarsPadding()
+            ) {
+                androidx.compose.material3.Text(
+                    text = appStrings.t(com.etrisad.zenith.i18n.StringKey.Language.backupTitle),
+                    style = androidx.compose.material3.MaterialTheme.typography.headlineSmall,
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold
+                )
+                androidx.compose.foundation.layout.Spacer(
+                    modifier = androidx.compose.ui.Modifier.height(8.dp)
+                )
+                androidx.compose.material3.Text(
+                    text = appStrings.t(com.etrisad.zenith.i18n.StringKey.Language.backupBody),
+                    style = androidx.compose.material3.MaterialTheme.typography.bodyMedium,
+                    color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                androidx.compose.foundation.layout.Spacer(
+                    modifier = androidx.compose.ui.Modifier.height(16.dp)
+                )
+                com.etrisad.zenith.ui.components.ZenithButton(
+                    onClick = {
+                        showExitSheet = false
+                        backupLauncher.launch("zenith-translations-backup.json")
+                    },
+                    modifier = androidx.compose.ui.Modifier.fillMaxWidth(),
+                    text = appStrings.t(com.etrisad.zenith.i18n.StringKey.Language.backupAll)
+                )
+                androidx.compose.foundation.layout.Spacer(
+                    modifier = androidx.compose.ui.Modifier.height(8.dp)
+                )
+                androidx.compose.foundation.layout.Row(
+                    modifier = androidx.compose.ui.Modifier.fillMaxWidth(),
+                    horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)
+                ) {
+                    com.etrisad.zenith.ui.components.ZenithButton(
+                        onClick = {
+                            android.widget.Toast.makeText(
+                                context,
+                                appStrings.t(com.etrisad.zenith.i18n.StringKey.Language.draftsSaved),
+                                android.widget.Toast.LENGTH_SHORT
+                            ).show()
+                            showExitSheet = false
+                            (context as? android.app.Activity)?.finish()
+                        },
+                        modifier = androidx.compose.ui.Modifier.weight(1f),
+                        text = appStrings.t(com.etrisad.zenith.i18n.StringKey.Language.exit),
+                        type = com.etrisad.zenith.ui.components.ZenithButtonType.Tonal
+                    )
+                    com.etrisad.zenith.ui.components.ZenithButton(
+                        onClick = { showExitSheet = false },
+                        modifier = androidx.compose.ui.Modifier.weight(1f),
+                        text = appStrings.t(com.etrisad.zenith.i18n.StringKey.Language.stay)
+                    )
+                }
+                androidx.compose.foundation.layout.Spacer(
+                    modifier = androidx.compose.ui.Modifier.height(16.dp)
+                )
+            }
+        }
+    }
 
     val scrollBehavior = if (isDeepScreen || currentRoute == Screen.Focus.route) pinnedScrollBehavior else enterAlwaysScrollBehavior
 
@@ -610,6 +740,7 @@ fun MainScreen(
                     currentRoute != Screen.Lockdown.route &&
                     currentRoute != Screen.TamperProtection.route &&
                     currentRoute != Screen.Pomodoro.route &&
+                    currentRoute != Screen.Recap.route &&
                     currentRoute != Screen.Profile.route &&
                     currentRoute != Screen.Achievements.route &&
                     currentRoute != Screen.Level.route &&
@@ -1119,6 +1250,7 @@ fun MainScreen(
                                     targetRoute == Screen.Pomodoro.route ||
                                     targetRoute == Screen.Profile.route ||
                                     targetRoute == Screen.Achievements.route ||
+                                    targetRoute == Screen.Recap.route ||
                             targetRoute == Screen.Level.route ||
                                     targetRoute == Screen.PausePoint.route ||
                                     targetRoute?.startsWith("pause_point_type") == true ||
@@ -1129,6 +1261,8 @@ fun MainScreen(
                                     targetRoute == Screen.SystemUsageDebug.route ||
                                     targetRoute == Screen.OverlayAppearance.route ||
                                     targetRoute?.startsWith("settings_category") == true ||
+                                    targetRoute == Screen.LanguageSettings.route ||
+                                    targetRoute?.startsWith("translation_") == true ||
                                     targetRoute?.startsWith("app_detail") == true ||
                                     targetRoute?.startsWith("category_detail") == true ||
                                     targetRoute == Screen.AppCategories.route
@@ -1145,6 +1279,7 @@ fun MainScreen(
                                     initialRoute == Screen.Pomodoro.route ||
                                     initialRoute == Screen.Profile.route ||
                                     initialRoute == Screen.Achievements.route ||
+                                    initialRoute == Screen.Recap.route ||
                             initialRoute == Screen.Level.route ||
                                     initialRoute == Screen.PausePoint.route ||
                                     initialRoute?.startsWith("pause_point_type") == true ||
@@ -1155,6 +1290,8 @@ fun MainScreen(
                                     initialRoute == Screen.SystemUsageDebug.route ||
                                     initialRoute == Screen.OverlayAppearance.route ||
                                     initialRoute?.startsWith("settings_category") == true ||
+                                    initialRoute == Screen.LanguageSettings.route ||
+                                    initialRoute?.startsWith("translation_") == true ||
                                     initialRoute?.startsWith("app_detail") == true ||
                                     initialRoute?.startsWith("category_detail") == true ||
                                     initialRoute == Screen.AppCategories.route
@@ -1215,6 +1352,7 @@ fun MainScreen(
                                     targetRoute == Screen.Pomodoro.route ||
                                     targetRoute == Screen.Profile.route ||
                                     targetRoute == Screen.Achievements.route ||
+                                    targetRoute == Screen.Recap.route ||
                             targetRoute == Screen.Level.route ||
                                     targetRoute == Screen.PausePoint.route ||
                                     targetRoute?.startsWith("pause_point_type") == true ||
@@ -1225,6 +1363,8 @@ fun MainScreen(
                                     targetRoute == Screen.SystemUsageDebug.route ||
                                     targetRoute == Screen.OverlayAppearance.route ||
                                     targetRoute?.startsWith("settings_category") == true ||
+                                    targetRoute == Screen.LanguageSettings.route ||
+                                    targetRoute?.startsWith("translation_") == true ||
                                     targetRoute?.startsWith("app_detail") == true ||
                                     targetRoute?.startsWith("category_detail") == true ||
                                     targetRoute == Screen.AppCategories.route
@@ -1241,6 +1381,7 @@ fun MainScreen(
                                     initialRoute == Screen.Pomodoro.route ||
                                     initialRoute == Screen.Profile.route ||
                                     initialRoute == Screen.Achievements.route ||
+                                    initialRoute == Screen.Recap.route ||
                             initialRoute == Screen.Level.route ||
                                     initialRoute == Screen.PausePoint.route ||
                                     initialRoute?.startsWith("pause_point_type") == true ||
@@ -1251,6 +1392,8 @@ fun MainScreen(
                                     initialRoute == Screen.SystemUsageDebug.route ||
                                     initialRoute == Screen.OverlayAppearance.route ||
                                     initialRoute?.startsWith("settings_category") == true ||
+                                    initialRoute == Screen.LanguageSettings.route ||
+                                    initialRoute?.startsWith("translation_") == true ||
                                     initialRoute?.startsWith("app_detail") == true ||
                                     initialRoute?.startsWith("category_detail") == true ||
                                     initialRoute == Screen.AppCategories.route
@@ -1422,6 +1565,45 @@ fun MainScreen(
                             }
                         )
                     }
+                    composable(Screen.LanguageSettings.route) {
+                        com.etrisad.zenith.ui.screens.settings.LanguageSettingsScreen(
+                            preferences = preferences,
+                            preferencesRepository = userPreferencesRepository,
+                            translationRepository = (context.applicationContext as com.etrisad.zenith.ZenithApplication).translationRepository,
+                            innerPadding = innerPadding,
+                            onOpenTranslations = { navController.navigate(Screen.TranslationLanguages.route) }
+                        )
+                    }
+                    composable(Screen.TranslationLanguages.route) {
+                        val translationRepository =
+                            (context.applicationContext as com.etrisad.zenith.ZenithApplication).translationRepository
+                        com.etrisad.zenith.ui.screens.settings.TranslationLanguageListScreen(
+                            translationRepository = translationRepository,
+                            innerPadding = innerPadding,
+                            onOpenLanguage = { locale ->
+                                navController.navigate(Screen.TranslationStrings.createRoute(locale))
+                            }
+                        )
+                    }
+                    composable(
+                        route = Screen.TranslationStrings.route,
+                        arguments = listOf(
+                            androidx.navigation.navArgument("locale") {
+                                type = androidx.navigation.NavType.StringType
+                            }
+                        )
+                    ) { backStackEntry ->
+                        val locale = android.net.Uri.decode(
+                            backStackEntry.arguments?.getString("locale").orEmpty()
+                        )
+                        val translationRepository =
+                            (context.applicationContext as com.etrisad.zenith.ZenithApplication).translationRepository
+                        com.etrisad.zenith.ui.screens.settings.TranslationStringListScreen(
+                            locale = locale,
+                            translationRepository = translationRepository,
+                            innerPadding = innerPadding
+                        )
+                    }
                     composable(Screen.AppCategories.route) {
                         com.etrisad.zenith.ui.screens.settings.AppCategoriesScreen(
                             preferencesRepository = userPreferencesRepository,
@@ -1504,6 +1686,9 @@ fun MainScreen(
                                 onOpenLevel = {
                                     navController.navigate(Screen.Level.route)
                                 },
+                                onOpenRecap = {
+                                    navController.navigate(Screen.Recap.route)
+                                },
                                 onOpenGuidedPathHub = {
                                     showGuidedPathHub = true
                                 }
@@ -1568,6 +1753,18 @@ fun MainScreen(
                         } else {
                             LaunchedEffect(Unit) { navController.popBackStack() }
                         }
+                    }
+                    composable(Screen.Recap.route) {
+                        val app = context.applicationContext as com.etrisad.zenith.ZenithApplication
+                        val recapViewModel: RecapViewModel =
+                            androidx.lifecycle.viewmodel.compose.viewModel(
+                                factory = RecapViewModelFactory(app, app.recapRepository)
+                            )
+                        RecapScreen(
+                            viewModel = recapViewModel,
+                            preferencesRepository = userPreferencesRepository,
+                            innerPadding = innerPadding
+                        )
                     }
                     composable(Screen.UsageStats.route) {
                         CompositionLocalProvider(LocalSharedTransitionAnimationScope provides this) {
@@ -1760,6 +1957,7 @@ fun MainScreen(
                             currentRoute != Screen.SystemUsageDebug.route &&
                             currentRoute != Screen.OverlayAppearance.route &&
                             currentRoute != Screen.Pomodoro.route &&
+                            currentRoute != Screen.Recap.route &&
                             currentRoute != Screen.Profile.route &&
                             currentRoute != Screen.Achievements.route &&
                     currentRoute != Screen.Level.route &&
@@ -1768,6 +1966,8 @@ fun MainScreen(
                             currentRoute?.startsWith("settings_category") == false &&
                             currentRoute?.startsWith("app_detail") == false &&
                             currentRoute?.startsWith("category_detail") == false &&
+                            currentRoute != Screen.LanguageSettings.route &&
+                            currentRoute?.startsWith("translation_") == false &&
                             currentRoute != Screen.AppCategories.route &&
                             !(currentRoute == Screen.Home.route && homeCustomizeState.quickEditOpen)
 
@@ -2224,15 +2424,19 @@ private fun NotificationCenterSheet(
     }
 }
 
-private fun notifGroupShape(index: Int, total: Int): RoundedCornerShape = when {
-    total == 1 -> RoundedCornerShape(24.dp)
-    index == 0 -> RoundedCornerShape(
-        topStart = 24.dp, topEnd = 24.dp, bottomStart = 8.dp, bottomEnd = 8.dp
-    )
-    index == total - 1 -> RoundedCornerShape(
-        topStart = 8.dp, topEnd = 8.dp, bottomStart = 24.dp, bottomEnd = 24.dp
-    )
-    else -> RoundedCornerShape(8.dp)
+@Composable
+private fun notifGroupShape(index: Int, total: Int): Shape {
+    val (tlT, trT, blT, brT) = when {
+        total <= 1 -> listOf(24.dp, 24.dp, 24.dp, 24.dp)
+        index == 0 -> listOf(24.dp, 24.dp, 8.dp, 8.dp)
+        index == total - 1 -> listOf(8.dp, 8.dp, 24.dp, 24.dp)
+        else -> listOf(8.dp, 8.dp, 8.dp, 8.dp)
+    }
+    val tl by animateDpAsState(tlT, animationSpec = tween(260), label = "notifTl")
+    val tr by animateDpAsState(trT, animationSpec = tween(260), label = "notifTr")
+    val bl by animateDpAsState(blT, animationSpec = tween(260), label = "notifBl")
+    val br by animateDpAsState(brT, animationSpec = tween(260), label = "notifBr")
+    return RoundedCornerShape(topStart = tl, topEnd = tr, bottomStart = bl, bottomEnd = br)
 }
 
 @Composable

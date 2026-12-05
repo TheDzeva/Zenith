@@ -264,6 +264,7 @@ class UserPreferencesRepository(private val context: Context) {
 
     private object PreferencesKeys {
         val THEME_CONFIG = stringPreferencesKey("theme_config")
+        val ACTIVE_LANGUAGE_TAG = stringPreferencesKey("active_language_tag")
         val FONT_OPTION = stringPreferencesKey("font_option")
         val DYNAMIC_COLOR = booleanPreferencesKey("dynamic_color")
         val ACCESSIBILITY_DISABLED = booleanPreferencesKey("accessibility_disabled")
@@ -373,6 +374,10 @@ val ACHIEVEMENT_BANNERS_SEEN = stringPreferencesKey("achievement_banners_seen")
         val DAILY_RECAP_ENABLED = booleanPreferencesKey("daily_recap_enabled")
         val WEEKLY_INSIGHT_ENABLED = booleanPreferencesKey("weekly_insight_enabled")
         val TREND_MILESTONE_ENABLED = booleanPreferencesKey("trend_milestone_enabled")
+        val RECAP_NOTIFICATION_ENABLED = booleanPreferencesKey("recap_notification_enabled")
+        val RECAP_LAST_OPENED = stringPreferencesKey("recap_last_opened")
+        val RECAP_DEBUG_FORCE = booleanPreferencesKey("recap_debug_force")
+        val RECAP_DURATION_USE_DAYS_HOURS = booleanPreferencesKey("recap_duration_use_days_hours")
         val INCENTIVE_LOCK_ENABLED = booleanPreferencesKey("incentive_lock_enabled")
         val EYE_CARE_ENABLED = booleanPreferencesKey("eye_care_enabled")
         val EYE_CARE_WORK_MINUTES = intPreferencesKey("eye_care_work_minutes")
@@ -538,6 +543,7 @@ val ACHIEVEMENT_BANNERS_SEEN = stringPreferencesKey("achievement_banners_seen")
     ) { settings, runtime ->
         UserPreferences(
             themeConfig = ThemeConfig.valueOf(settings[PreferencesKeys.THEME_CONFIG] ?: ThemeConfig.FOLLOW_SYSTEM.name),
+            activeLanguageTag = settings[PreferencesKeys.ACTIVE_LANGUAGE_TAG] ?: "",
             fontOption = FontOption.valueOf(settings[PreferencesKeys.FONT_OPTION] ?: FontOption.GOOGLE_SANS_FLEX.name),
             dynamicColor = settings[PreferencesKeys.DYNAMIC_COLOR] ?: true,
             accessibilityDisabled = settings[PreferencesKeys.ACCESSIBILITY_DISABLED] ?: false,
@@ -707,6 +713,10 @@ achievementBannersSeen = settings[PreferencesKeys.ACHIEVEMENT_BANNERS_SEEN] ?: "
             dailyRecapEnabled = settings[PreferencesKeys.DAILY_RECAP_ENABLED] ?: true,
             weeklyInsightEnabled = settings[PreferencesKeys.WEEKLY_INSIGHT_ENABLED] ?: true,
             trendMilestoneEnabled = settings[PreferencesKeys.TREND_MILESTONE_ENABLED] ?: true,
+            recapNotificationEnabled = settings[PreferencesKeys.RECAP_NOTIFICATION_ENABLED] ?: true,
+            recapLastOpened = settings[PreferencesKeys.RECAP_LAST_OPENED] ?: "",
+            recapDebugForce = settings[PreferencesKeys.RECAP_DEBUG_FORCE] ?: false,
+            recapDurationUseDaysHours = settings[PreferencesKeys.RECAP_DURATION_USE_DAYS_HOURS] ?: false,
             incentiveLockEnabled = settings[PreferencesKeys.INCENTIVE_LOCK_ENABLED] ?: false,
             eyeCareEnabled = settings[PreferencesKeys.EYE_CARE_ENABLED] ?: false,
             eyeCareWorkMinutes = settings[PreferencesKeys.EYE_CARE_WORK_MINUTES] ?: 20,
@@ -1291,6 +1301,10 @@ achievementBannersSeen = settings[PreferencesKeys.ACHIEVEMENT_BANNERS_SEEN] ?: "
 
     suspend fun setDynamicColor(enabled: Boolean) {
         context.dataStore.edit { preferences -> preferences[PreferencesKeys.DYNAMIC_COLOR] = enabled }
+    }
+
+    suspend fun setActiveLanguageTag(localeTag: String) {
+        context.dataStore.edit { preferences -> preferences[PreferencesKeys.ACTIVE_LANGUAGE_TAG] = localeTag }
     }
 
     suspend fun setAccessibilityDisabled(disabled: Boolean) {
@@ -2195,6 +2209,22 @@ achievementBannersSeen = settings[PreferencesKeys.ACHIEVEMENT_BANNERS_SEEN] ?: "
         context.dataStore.edit { preferences -> preferences[PreferencesKeys.TREND_MILESTONE_ENABLED] = enabled }
     }
 
+    suspend fun setRecapNotificationEnabled(enabled: Boolean) {
+        context.dataStore.edit { preferences -> preferences[PreferencesKeys.RECAP_NOTIFICATION_ENABLED] = enabled }
+    }
+
+    suspend fun setRecapLastOpened(periodKey: String) {
+        context.dataStore.edit { preferences -> preferences[PreferencesKeys.RECAP_LAST_OPENED] = periodKey }
+    }
+
+    suspend fun setRecapDebugForce(enabled: Boolean) {
+        context.dataStore.edit { preferences -> preferences[PreferencesKeys.RECAP_DEBUG_FORCE] = enabled }
+    }
+
+    suspend fun setRecapDurationUseDaysHours(enabled: Boolean) {
+        context.dataStore.edit { preferences -> preferences[PreferencesKeys.RECAP_DURATION_USE_DAYS_HOURS] = enabled }
+    }
+
     suspend fun setPerformanceLevel(level: PerformanceLevel) {
         context.dataStore.edit { preferences ->
             preferences[PreferencesKeys.PERFORMANCE_LEVEL] = level.name
@@ -2804,6 +2834,7 @@ private fun encodeCustomCategories(categories: List<AppCategory>): String =
 
 data class UserPreferences(
     val themeConfig: ThemeConfig = ThemeConfig.FOLLOW_SYSTEM,
+    val activeLanguageTag: String = "",
     val fontOption: FontOption = FontOption.GOOGLE_SANS_FLEX,
     val dynamicColor: Boolean = true,
     val accessibilityDisabled: Boolean = false,
@@ -2938,6 +2969,10 @@ data class UserPreferences(
     val dailyRecapEnabled: Boolean = true,
     val weeklyInsightEnabled: Boolean = true,
     val trendMilestoneEnabled: Boolean = true,
+    val recapNotificationEnabled: Boolean = true,
+    val recapLastOpened: String = "",
+    val recapDebugForce: Boolean = false,
+    val recapDurationUseDaysHours: Boolean = false,
     val performanceLevel: PerformanceLevel = PerformanceLevel.BALANCED,
     val performanceConfig: PerformanceConfig = PerformanceConfig(),
     val lastChargeTimestamp: Long = 0L,

@@ -4,6 +4,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.automirrored.outlined.List
 import androidx.compose.material.icons.filled.Alarm
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.FreeBreakfast
@@ -11,7 +12,9 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.outlined.Alarm
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Bedtime
 import androidx.compose.material.icons.outlined.EmojiEvents
 import androidx.compose.material.icons.outlined.FreeBreakfast
@@ -20,6 +23,7 @@ import androidx.compose.material.icons.outlined.PersonOutline
 import androidx.compose.material.icons.outlined.RemoveRedEye
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Translate
 import androidx.compose.ui.graphics.vector.ImageVector
 
 sealed class Screen(
@@ -101,6 +105,17 @@ sealed class Screen(
         fun createRoute(category: String) = "settings_category/$category"
     }
 
+    object LanguageSettings :
+        Screen("language_settings", "Language", Icons.Filled.Translate, Icons.Outlined.Translate)
+
+    object TranslationLanguages :
+        Screen("translation_languages", "Translations", Icons.Filled.Translate, Icons.Outlined.Translate)
+
+    object TranslationStrings :
+        Screen("translation_strings/{locale}", "Strings", Icons.Filled.Translate, Icons.Outlined.Translate) {
+        fun createRoute(locale: String) = "translation_strings/${android.net.Uri.encode(locale)}"
+    }
+
     object Lockdown : Screen("lockdown", "Lockdown", Icons.Filled.Settings, Icons.Outlined.Settings)
 
     object TamperProtection :
@@ -119,6 +134,9 @@ sealed class Screen(
 
     object Profile :
         Screen("profile", "Profile", Icons.Filled.Person, Icons.Outlined.PersonOutline)
+
+    object Recap :
+        Screen("recap", "Recap", Icons.Filled.AutoAwesome, Icons.Outlined.AutoAwesome)
 
     object Achievements :
         Screen("achievements?highlightId={highlightId}", "Achievements", Icons.Filled.EmojiEvents, Icons.Outlined.EmojiEvents) {

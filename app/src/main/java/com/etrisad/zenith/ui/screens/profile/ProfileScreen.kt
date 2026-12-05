@@ -1,14 +1,13 @@
 package com.etrisad.zenith.ui.screens.profile
 
+import com.etrisad.zenith.ui.screens.recap.ExportRatioBottomSheet
+import com.etrisad.zenith.ui.screens.recap.exportColorScheme
+import androidx.compose.ui.graphics.luminance
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
 import android.content.Intent
-import android.graphics.Bitmap
 import android.net.Uri
-import android.graphics.Canvas
-import android.graphics.Paint
-import android.graphics.Typeface
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -30,6 +29,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -59,6 +59,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Android
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Close
@@ -115,6 +116,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -129,7 +131,6 @@ import androidx.lifecycle.LifecycleOwner
 import kotlinx.coroutines.flow.MutableStateFlow
 import com.etrisad.zenith.ui.onboarding.LocalOnboardingScroll
 import com.etrisad.zenith.ui.onboarding.onboardingAnchor
-import androidx.core.content.FileProvider
 import coil.compose.AsyncImage
 import coil.compose.SubcomposeAsyncImage
 import coil.request.ImageRequest
@@ -227,7 +228,8 @@ fun ProfileScreen(
     onAppClick: (AppClickTarget) -> Unit,
     onSeeAllAchievements: () -> Unit = {},
     onOpenLevel: () -> Unit = {},
-    onOpenGuidedPathHub: () -> Unit = {}
+    onOpenGuidedPathHub: () -> Unit = {},
+    onOpenRecap: () -> Unit = {}
 ) {
     val state by profileViewModel.uiState.collectAsState()
     val preferences by preferencesRepository.userPreferencesFlow.collectAsState(
@@ -235,6 +237,13 @@ fun ProfileScreen(
     )
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val shareColors = MaterialTheme.colorScheme
+    val shareTypography = MaterialTheme.typography
+    val shareShapes = MaterialTheme.shapes
+
+    LaunchedEffect(preferences.recapDurationUseDaysHours) {
+        com.etrisad.zenith.ui.screens.recap.recapDurationUseDaysHours = preferences.recapDurationUseDaysHours
+    }
 
     val hostLifecycleOwner = LocalActivity.current as? LifecycleOwner
     val hostLifecycleFlow = remember(hostLifecycleOwner) {
@@ -246,12 +255,15 @@ fun ProfileScreen(
     var showNameDialog by remember { mutableStateOf(false) }
     var showBioDialog by remember { mutableStateOf(false) }
     var isSharing by remember { mutableStateOf(false) }
+    var showExportRatioSheet by remember { mutableStateOf(false) }
+    var profileHeatmap by remember { mutableStateOf(emptyList<com.etrisad.zenith.ui.screens.recap.ShareHeatmapDay>()) }
     var isEditing by rememberSaveable { mutableStateOf(false) }
     var selectedAchId by remember { mutableStateOf<String?>(null) }
     var installedPackages by remember { mutableStateOf<Set<String>>(emptySet()) }
     var pendingLifetimeRemoval by remember { mutableStateOf<LifetimeApp?>(null) }
     LaunchedEffect(Unit) {
         profileViewModel.refresh()
+        profileHeatmap = com.etrisad.zenith.ui.screens.recap.loadTrailingYearHeatmap(context)
         installedPackages = withContext(Dispatchers.IO) {
             runCatching {
                 val pm = context.packageManager
@@ -505,6 +517,11 @@ fun ProfileScreen(
                             currentStreak = state.streakCurrent,
                             bestStreak = state.streakBest,
                             expressiveColors = preferences.expressiveColors,
+                            shape = StatsGroupMiddleShape,
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                        )
+                        RecapEntryRow(
+                            onClick = onOpenRecap,
                             shape = StatsGroupBottomShape
                         )
                     }
@@ -637,30 +654,12 @@ fun ProfileScreen(
                 staggerStage = staggerStage,
                 modifier = Modifier.padding(horizontal = 16.dp)
             ) {
+                val shareColors = MaterialTheme.colorScheme
+                val shareTypography = MaterialTheme.typography
+                val shareShapes = MaterialTheme.shapes
                 ZenithButton(
                     onClick = {
-                        scope.launch {
-                            isSharing = true
-                            val ok = withContext(Dispatchers.IO) {
-                                renderAndShareProfile(
-                                    context = context,
-                                    userName = preferences.userName.ifBlank { "User" },
-                                    level = state.level,
-                                    xpTotal = state.xpTotal,
-                                    userTitle = LEVEL_TITLES.find { it.id == preferences.userTitle }
-                                        ?.takeIf { it.requiredLevel <= state.level }?.name ?: "",
-                                    streakBest = state.streakBest,
-                                    topApps = state.topApps,
-                                    achievements = state.achievements
-                                )
-                            }
-                            isSharing = false
-                            if (!ok) {
-                                Toast.makeText(context, "Could not share profile", Toast.LENGTH_SHORT).show()
-                            } else {
-                                preferencesRepository.setUserSharedProfile(true)
-                            }
-                        }
+                        showExportRatioSheet = true
                     },
                     text = if (isSharing) "Rendering card..." else "Share Your Profile",
                     icon = Icons.Outlined.Share,
@@ -790,6 +789,132 @@ fun ProfileScreen(
         }
     }
 
+    if (showExportRatioSheet) {
+        ExportRatioBottomSheet(
+            title = "Share Profile Card",
+            onDismiss = { showExportRatioSheet = false },
+            hasBanner = preferences.userBannerUri.isNotBlank(),
+            hasBackgroundShape = true,
+            cardWidthDp = 600f,
+            preview = { isYt, showBg, showDecor, useBanner ->
+                val screenDensity = androidx.compose.ui.platform.LocalDensity.current
+                var colors by remember(useBanner) { mutableStateOf(shareColors) }
+                LaunchedEffect(useBanner) {
+                    colors = com.etrisad.zenith.ui.screens.recap.exportColorScheme(
+                        bannerUri = preferences.userBannerUri,
+                        isDark = shareColors.background.luminance() < 0.5f,
+                        useBannerColors = useBanner && preferences.userBannerUri.isNotBlank(),
+                        fallback = shareColors
+                    )
+                }
+                val contentScale = if (isYt) com.etrisad.zenith.ui.screens.profile.ProfileShareStoryContentScale else 1f
+                val bannerTintAlpha = if (isYt) 0.45f else 0.4f
+                val canvasHeightPx = if (isYt) (com.etrisad.zenith.ui.screens.profile.ProfileShareWidthPx * 16f / 9f).toInt() else (com.etrisad.zenith.ui.screens.profile.ProfileShareWidthPx * 1290f / 600f).toInt()
+                androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
+                    val scale = minOf(
+                        with(screenDensity) { maxWidth.toPx() } / com.etrisad.zenith.ui.screens.profile.ProfileShareWidthPx,
+                        with(screenDensity) { maxHeight.toPx() } / canvasHeightPx
+                    )
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        // Density override outside requiredSize for both story & classic (layout matches export)
+                        androidx.compose.runtime.CompositionLocalProvider(
+                            androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(
+                                com.etrisad.zenith.ui.screens.profile.ProfileShareWidthPx / com.etrisad.zenith.ui.screens.profile.ProfileShareWidthDp,
+                                fontScale = 1f
+                            )
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .requiredSize(
+                                        com.etrisad.zenith.ui.screens.profile.ProfileShareWidthDp.dp,
+                                        (com.etrisad.zenith.ui.screens.profile.ProfileShareWidthDp * (canvasHeightPx.toFloat() / com.etrisad.zenith.ui.screens.profile.ProfileShareWidthPx)).dp
+                                    )
+                                    .graphicsLayer {
+                                        scaleX = scale
+                                        scaleY = scale
+                                        transformOrigin = TransformOrigin.Center
+                                    }
+                            ) {
+                                androidx.compose.material3.MaterialTheme(colorScheme = colors, typography = shareTypography, shapes = shareShapes) {
+                                    val baseDensity = androidx.compose.ui.platform.LocalDensity.current
+                                    androidx.compose.runtime.CompositionLocalProvider(
+                                        androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(
+                                            baseDensity.density * contentScale,
+                                            fontScale = 1.4f
+                                        )
+                                    ) {
+                                        com.etrisad.zenith.ui.screens.profile.ProfileShareCard(
+                                            userName = preferences.userName.ifBlank { "User" },
+                                            userTitle = com.etrisad.zenith.ui.screens.profile.LEVEL_TITLES.find { it.id == preferences.userTitle }
+                                                ?.takeIf { it.requiredLevel <= state.level }?.name ?: "",
+                                            userBio = preferences.userBio,
+                                            level = state.level,
+                                            xpTotal = state.xpTotal,
+                                            streakBest = state.streakBest,
+                                            topApps = state.topApps,
+                                            achievements = state.achievements,
+                                            heatmap = profileHeatmap,
+                                            avatarUri = preferences.userAvatarUri,
+                                            bannerUri = preferences.userBannerUri,
+                                            profileShapeId = preferences.userProfileShape,
+                                            avatarBorderId = preferences.userAvatarBorder,
+                                            heroShapeId = preferences.userHeroShape,
+                                            showBackgroundShape = showBg,
+                                            showDecorShapes = showDecor,
+                                            contentScale = contentScale,
+                                            bannerTintAlpha = bannerTintAlpha
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            onExport = { options ->
+                showExportRatioSheet = false
+                scope.launch {
+                    isSharing = true
+                    val exportColors = exportColorScheme(
+                        bannerUri = preferences.userBannerUri,
+                        isDark = shareColors.background.luminance() < 0.5f,
+                        useBannerColors = options.useBannerColors,
+                        fallback = shareColors
+                    )
+                    val ok = shareProfileImage(
+                        context = context,
+                        colors = exportColors,
+                        typography = shareTypography,
+                        shapes = shareShapes,
+                        userName = preferences.userName.ifBlank { "User" },
+                        level = state.level,
+                        xpTotal = state.xpTotal,
+                        userTitle = LEVEL_TITLES.find { it.id == preferences.userTitle }
+                            ?.takeIf { it.requiredLevel <= state.level }?.name ?: "",
+                        userBio = preferences.userBio,
+                        streakBest = state.streakBest,
+                        topApps = state.topApps,
+                        achievements = state.achievements,
+                        avatarUri = preferences.userAvatarUri,
+                        bannerUri = preferences.userBannerUri,
+                        profileShapeId = preferences.userProfileShape,
+                        avatarBorderId = preferences.userAvatarBorder,
+                        heroShapeId = preferences.userHeroShape,
+                        showBackgroundShape = options.showBackgroundShape,
+                        showDecorShapes = options.showDecorShapes,
+                        isYouTubeMusicRatio = options.isYouTubeMusicRatio
+                    )
+                    isSharing = false
+                    if (!ok) {
+                        Toast.makeText(context, "Could not share profile", Toast.LENGTH_SHORT).show()
+                    } else {
+                        preferencesRepository.setUserSharedProfile(true)
+                    }
+                }
+            }
+        )
+    }
+
 }
 
 @Composable
@@ -867,6 +992,56 @@ fun AchievementUnlockBanner(
 }
 
 private fun PendingUnlock.fallbackIcon() = Icons.Outlined.EmojiEvents
+
+@Composable
+private fun RecapEntryRow(
+    onClick: () -> Unit,
+    shape: Shape = StatsGroupBottomShape
+) {
+    Card(
+        onClick = onClick,
+        shape = shape,
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+        ),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    Icons.Outlined.CalendarMonth,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+            Spacer(Modifier.width(16.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text("Recap", fontWeight = FontWeight.Bold)
+                Text(
+                    "Your month and year, told as a story",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Icon(
+                Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
 
 @Composable
 private fun DefaultAvatarIcon() {
@@ -959,7 +1134,7 @@ private fun ProfileHero(
                 contentHalfWidth.value * contentHalfWidth.value).coerceAtLeast(0f)
         )
         val contentTop =
-            sunTop + (sunSize / 2f - arcDrop.dp + ProfileHeroContentGap) * PROFILE_HERO_CONTENT_RISE
+            (sunTop + (sunSize / 2f - arcDrop.dp + ProfileHeroContentGap) * PROFILE_HERO_CONTENT_RISE - 26.dp).coerceAtLeast(0.dp)
         val bannerHeight = sunTop + sunSize / 2f
 
         val sunAngle = rememberInfiniteTransition(label = "profileSunRotation").animateFloat(
@@ -2349,118 +2524,5 @@ fun prettyProfileDate(raw: String): String {
         java.text.SimpleDateFormat("d MMM yyyy", java.util.Locale.ENGLISH).format(parsed)
     } catch (_: Exception) {
         raw
-    }
-}
-
-private fun formatShareDuration(millis: Long): String {
-    if (millis <= 0L) return "0m"
-    val mins = millis / 60_000L
-    val h = mins / 60
-    return if (h > 0) "${h}h ${mins % 60}m" else "${mins}m"
-}
-private fun renderAndShareProfile(
-    context: android.content.Context,
-    userName: String,
-    level: Int,
-    xpTotal: Long,
-    userTitle: String,
-    streakBest: Int,
-    topApps: List<LifetimeApp>,
-    achievements: List<AchievementState>
-): Boolean {
-    return try {
-        val width = 1080
-        val rowH = 90
-        val height = 980 + topApps.size * rowH + if (userTitle.isNotBlank()) 70 else 0
-        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(bitmap)
-
-        val bg = Paint().apply { color = android.graphics.Color.parseColor("#141318") }
-        val banner = Paint().apply { color = android.graphics.Color.parseColor("#4F378B") }
-        val accent = Paint().apply { color = android.graphics.Color.parseColor("#D0BCFF") }
-        val title = Paint().apply {
-            color = android.graphics.Color.WHITE
-            textSize = 64f
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-        }
-        val sub = Paint().apply {
-            color = android.graphics.Color.parseColor("#CAC4D0")
-            textSize = 38f
-        }
-        val section = Paint().apply {
-            color = android.graphics.Color.parseColor("#D0BCFF")
-            textSize = 36f
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-        }
-        val body = Paint().apply {
-            color = android.graphics.Color.WHITE
-            textSize = 40f
-        }
-        val faint = Paint().apply {
-            color = android.graphics.Color.parseColor("#938F99")
-            textSize = 34f
-        }
-
-        canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), bg)
-        canvas.drawRect(0f, 0f, width.toFloat(), 300f, banner)
-        var y = 140f
-        canvas.drawText("ZENITH PROFILE", 64f, y, accent)
-        y += 100f
-        canvas.drawText(userName.take(24), 64f, y, title)
-        y += 70f
-        if (userTitle.isNotBlank()) {
-            canvas.drawText(userTitle, 64f, y, accent)
-            y += 70f
-        }
-        canvas.drawText("Level $level  -  ${formatXp(xpTotal)} XP  -  Best streak $streakBest days", 64f, y, sub)
-
-        y += 120f
-        canvas.drawText("TOP APPS (LIFETIME)", 64f, y, section)
-        y += 70f
-        if (topApps.isEmpty()) {
-            canvas.drawText("No data yet", 64f, y, faint)
-            y += rowH
-        } else {
-            topApps.forEachIndexed { i, app ->
-                canvas.drawText(
-                    "${i + 1}. ${app.appName.take(28)} - ${formatShareDuration(app.totalMillis)}",
-                    64f, y, body
-                )
-                y += rowH.toFloat()
-            }
-        }
-        y += 40f
-        val unlocked = achievements.count { it.earnedTier != null }
-        canvas.drawText("ACHIEVEMENTS  $unlocked/${achievements.size}", 64f, y, section)
-        y += 70f
-        achievements.filter { it.earnedTier != null }.take(6).forEach { ach ->
-            canvas.drawText(
-                tierDisplayName(ach.def, ach.earnedLevel).take(40),
-                64f, y, body
-            )
-            y += rowH.toFloat()
-        }
-        canvas.drawText("Tracked 100% offline with Zenith", 64f, height - 64f, faint)
-
-        val file = File(context.cacheDir, "zenith-profile.png")
-        file.outputStream().use { out -> bitmap.compress(Bitmap.CompressFormat.PNG, 100, out) }
-        val uri = FileProvider.getUriForFile(
-            context, "${context.packageName}.fileprovider", file
-        )
-        val intent = Intent(Intent.ACTION_SEND).apply {
-            type = "image/png"
-            putExtra(Intent.EXTRA_STREAM, uri)
-            putExtra(
-                Intent.EXTRA_TEXT,
-                "$userName${if (userTitle.isNotBlank()) " ($userTitle)" else ""} - Zenith Level $level ($xpTotal XP), best streak $streakBest days"
-            )
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        }
-        context.startActivity(Intent.createChooser(intent, "Share Your Profile").apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        })
-        true
-    } catch (_: Exception) {
-        false
     }
 }
