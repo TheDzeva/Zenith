@@ -28,6 +28,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
@@ -39,7 +40,6 @@ import com.etrisad.zenith.ui.viewmodel.HomeViewModel
 import kotlinx.coroutines.delay
 import com.etrisad.zenith.ui.viewmodel.UsageRecord
 import com.etrisad.zenith.data.local.entity.HourlyUsageEntity
-import java.util.Locale
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalMaterial3Api::class)
 @Composable
@@ -187,7 +187,7 @@ fun DatabaseDebugScreen(
                             todayHourlyGrouped.forEach { (hour, entities) ->
                                 item(key = "hour_$hour") {
                                     Text(
-                                        text = String.format(Locale.getDefault(), "%02d:00 - %02d:59", hour, hour),
+                                        text = String.format(LocalLocale.current.platformLocale, "%02d:00 - %02d:59", hour, hour),
                                         style = MaterialTheme.typography.labelMedium,
                                         color = MaterialTheme.colorScheme.primary,
                                         fontWeight = FontWeight.Black,

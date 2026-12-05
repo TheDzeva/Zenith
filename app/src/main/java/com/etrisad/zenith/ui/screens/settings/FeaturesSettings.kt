@@ -1,5 +1,6 @@
 package com.etrisad.zenith.ui.screens.settings
 
+import android.annotation.SuppressLint
 import android.widget.Toast
 import android.app.WallpaperManager
 import androidx.compose.animation.*
@@ -30,6 +31,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -346,7 +348,7 @@ fun FeaturesSettings(
                             val minutesLeft = (timeLeftMillis / 60000).coerceAtLeast(0)
                             val secondsLeft = ((timeLeftMillis % 60000) / 1000).coerceAtLeast(0)
                             val timeStr = String.format("%02d:%02d", minutesLeft, secondsLeft)
-                            val targetTimeStr = java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(java.util.Date(deactivationTime))
+                            val targetTimeStr = java.text.SimpleDateFormat("HH:mm", LocalLocale.current.platformLocale).format(java.util.Date(deactivationTime))
                             Text(
                                 "Feature will be disabled in $timeStr (around $targetTimeStr)",
                                 style = MaterialTheme.typography.bodySmall,
@@ -620,6 +622,7 @@ fun ForegroundNotificationStatusSelector(
     }
 }
 
+@SuppressLint("MissingPermission")
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun HUDAppearanceSettings(

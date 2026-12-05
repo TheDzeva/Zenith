@@ -1,5 +1,6 @@
 package com.etrisad.zenith.ui.components.overlay
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.os.Build
 import androidx.compose.animation.*
@@ -118,8 +119,10 @@ internal fun hasSpentShieldBudget(
     return usesSpent || timeSpent || incentiveSpent
 }
 
+@SuppressLint("RestrictedApi")
 private val materialDynamicColors = MaterialDynamicColors()
 
+@SuppressLint("RestrictedApi")
 fun createM3ColorSchemeFromSeed(
     seed: Color,
     isDark: Boolean,
@@ -222,6 +225,7 @@ fun createM3ColorSchemeFromSeed(
     }
 }
 
+@SuppressLint("RestrictedApi")
 fun getOverlayColorScheme(
     context: Context,
     paletteId: String,
@@ -879,7 +883,11 @@ fun formatCountdown(millis: Long): String {
     val seconds = totalSeconds % 60
     val minutes = (totalSeconds / 60) % 60
     val hours = totalSeconds / 3600
-    return String.format(Locale.getDefault(), "%02d:%02d:%02d", hours, minutes, seconds)
+    return if (hours > 0) {
+        String.format(Locale.getDefault(), "%02d:%02d:%02d", hours, minutes, seconds)
+    } else {
+        String.format(Locale.getDefault(), "%02d:%02d", minutes, seconds)
+    }
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)

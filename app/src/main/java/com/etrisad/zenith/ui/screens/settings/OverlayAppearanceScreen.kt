@@ -1,5 +1,6 @@
 package com.etrisad.zenith.ui.screens.settings
 
+import android.annotation.SuppressLint
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
@@ -479,6 +480,7 @@ fun OpacitySelector(
     }
 }
 
+@SuppressLint("RestrictedApi")
 @Composable
 fun HueSelector(
     hue: Float,

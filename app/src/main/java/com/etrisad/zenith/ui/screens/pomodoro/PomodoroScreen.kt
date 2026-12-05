@@ -174,17 +174,17 @@ fun PomodoroScreen(
                                 ) { -it / 6 })
                     },
                     label = "PomodoroStatusMorph"
-                ) {
+                ) { isSessionActive ->
                     PomodoroStatusProgress(
-                        remainingSessionMillis = if (uiState.isSessionActive) uiState.remainingSessionMillis else uiState.sessionDurationMinutes * 60000L,
-                        remainingBreakMillis = if (uiState.isSessionActive) uiState.remainingBreakMillis else uiState.breakDurationMinutes * 60000L,
+                        remainingSessionMillis = if (isSessionActive) uiState.remainingSessionMillis else uiState.sessionDurationMinutes * 60000L,
+                        remainingBreakMillis = if (isSessionActive) uiState.remainingBreakMillis else uiState.breakDurationMinutes * 60000L,
                         totalSessionMillis = uiState.sessionDurationMinutes * 60000L,
                         totalBreakMillis = (if (isLongBreak) uiState.longBreakDurationMinutes else uiState.breakDurationMinutes) * 60000L,
                         isBreakActive = uiState.isBreakActive,
                         isPaused = uiState.isPaused,
                         currentSession = uiState.currentSessionNumber,
                         totalSessions = uiState.sessionCount,
-                        isPreview = !uiState.isSessionActive,
+                        isPreview = !isSessionActive,
                         isLongBreak = isLongBreak,
                         circleSize = heroSize
                     )
@@ -1078,12 +1078,12 @@ fun PomodoroStatusProgress(
                     .togetherWith(fadeOut() + scaleOut(targetScale = 0.85f))
             },
             label = "PomodoroCenterSwap"
-        ) {
+        ) { (targetBreakActive, targetPaused, targetPreview) ->
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Icon(
                     imageVector = when {
-                        isBreakActive -> if (isLongBreak) Icons.Outlined.Coffee else Icons.Outlined.FreeBreakfast
-                        isPaused -> Icons.Outlined.Pause
+                        targetBreakActive -> if (isLongBreak) Icons.Outlined.Coffee else Icons.Outlined.FreeBreakfast
+                        targetPaused -> Icons.Outlined.Pause
                         else -> Icons.Outlined.Timer
                     },
                     contentDescription = null,
@@ -1099,15 +1099,15 @@ fun PomodoroStatusProgress(
                 val minutes = (remaining / 60000).toInt()
                 val seconds = ((remaining % 60000) / 1000).toInt()
                 Text(
-                    text = if (isPreview) "${minutes}m" else "${minutes}m ${seconds}s",
+                    text = if (targetPreview) "${minutes}m" else "${minutes}m ${seconds}s",
                     style = MaterialTheme.typography.headlineLarge,
                     fontWeight = FontWeight.Black
                 )
                 Text(
                     text = when {
-                        isPreview -> "Ready to Focus"
-                        isBreakActive -> if (isLongBreak) "Long Break $currentSession/$totalSessions" else "Break $currentSession/$totalSessions"
-                        isPaused -> "Paused - Session $currentSession/$totalSessions"
+                        targetPreview -> "Ready to Focus"
+                        targetBreakActive -> if (isLongBreak) "Long Break $currentSession/$totalSessions" else "Break $currentSession/$totalSessions"
+                        targetPaused -> "Paused - Session $currentSession/$totalSessions"
                         else -> "Session $currentSession/$totalSessions"
                     },
                     style = MaterialTheme.typography.labelMedium,
@@ -1118,7 +1118,7 @@ fun PomodoroStatusProgress(
                     currentSession = currentSession,
                     totalSessions = totalSessions,
                     accentColor = accentColor,
-                    isPreview = isPreview
+                    isPreview = targetPreview
                 )
             }
         }

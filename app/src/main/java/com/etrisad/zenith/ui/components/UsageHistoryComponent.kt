@@ -25,6 +25,7 @@ import androidx.compose.ui.graphics.Matrix
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asComposePath
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -33,7 +34,6 @@ import com.etrisad.zenith.data.local.database.UsageGraphLogBuffer
 import com.etrisad.zenith.data.local.entity.FocusType
 import com.etrisad.zenith.ui.viewmodel.DailyUsage
 import java.text.SimpleDateFormat
-import java.util.Locale
 import kotlin.math.ceil
 
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -62,7 +62,8 @@ fun UsageHistoryCard(
     val effectiveSelectedDate = selectedDateMillis ?: internalSelectedDate
     var olderDays by remember(loaderKey) { mutableStateOf(emptyList<DailyUsage>()) }
 
-    val dateFormat = remember { SimpleDateFormat("dd", Locale.getDefault()) }
+    val locale = LocalLocale.current.platformLocale
+    val dateFormat = remember(locale) { SimpleDateFormat("dd", locale) }
 
     val selectedUsage = remember(history, olderDays, effectiveSelectedDate) {
         history.find { it.date == effectiveSelectedDate }
@@ -404,8 +405,9 @@ fun UsageGraph(
         lastFollowDate = selectedDateMillis
     }
 
-    val dateFormat = remember { SimpleDateFormat("dd", Locale.getDefault()) }
-    val dayFormat = remember { SimpleDateFormat("EEE", Locale.getDefault()) }
+    val locale = LocalLocale.current.platformLocale
+    val dateFormat = remember(locale) { SimpleDateFormat("dd", locale) }
+    val dayFormat = remember(locale) { SimpleDateFormat("EEE", locale) }
     val todayDate = remember { dateFormat.format(System.currentTimeMillis()) }
 
     var animateTrigger by remember { mutableStateOf(false) }
@@ -482,7 +484,7 @@ fun UsageGraph(
                                 currentMillis >= 3600000L -> {
                                     val hours = currentMillis.toFloat() / 3600000f
                                     if (hours % 1f == 0f) "${hours.toInt()}h"
-                                    else String.format(Locale.getDefault(), "%.1fh", hours)
+                                    else String.format(locale, "%.1fh", hours)
                                 }
                                 else -> "${currentMillis / 60000L}m"
                             }

@@ -16,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -67,6 +68,8 @@ fun SettingsCategoryScreen(
     val preferences by preferencesRepository.userPreferencesFlow.collectAsState(initial = UserPreferences())
     val coroutineScope = rememberCoroutineScope()
     val context = LocalContext.current
+    val isNightMode = (LocalConfiguration.current.uiMode and
+        android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES
     val app = context.applicationContext as ZenithApplication
 
     val backupManager = remember { BackupManager(context) }
@@ -534,10 +537,7 @@ fun SettingsCategoryScreen(
                             val isDark = when (preferences.themeConfig) {
                                 com.etrisad.zenith.data.preferences.ThemeConfig.LIGHT -> false
                                 com.etrisad.zenith.data.preferences.ThemeConfig.DARK -> true
-                                else -> {
-                                    val nightModeFlags = context.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK
-                                    nightModeFlags == android.content.res.Configuration.UI_MODE_NIGHT_YES
-                                }
+                                else -> isNightMode
                             }
                             val glimpseManager = com.etrisad.zenith.ui.components.overlay.UsageGlimpseOverlayManager(context)
                             glimpseManager.show(
